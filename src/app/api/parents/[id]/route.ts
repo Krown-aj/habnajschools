@@ -130,7 +130,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         const bodyValidation = await validateRequestBody(request, parentUpdateSchema);
         if (bodyValidation.error) return bodyValidation.error;
 
-        const { title, firstname, surname, othername, birthday, bloodgroup, gender, occupation, religion, state, lga, phone, address, password, active, avarta, correctionReason } = bodyValidation.data!;
+        const { title, firstname, surname, othername, birthday, bloodgroup, gender, occupation, religion, state, lga, email, phone, address, password, active, avarta, correctionReason } = bodyValidation.data!;
 
         // Check for phone conflicts
         if (phone) {
@@ -149,6 +149,13 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
                 );
             }
         }
+        if (email) {
+            const existingEmail = await prisma.parent.findFirst({
+                where: { email: { equals: email, mode: 'insensitive' }, id: { not: id } },
+                select: { id: true },
+            });
+            if (existingEmail) return NextResponse.json({ error: 'Email already exists' }, { status: 409 });
+        }
 
         const updateData: any = {};
         if (title) updateData.title = title;
@@ -162,13 +169,14 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         if (religion) updateData.religion = religion;
         if (state) updateData.state = state;
         if (lga) updateData.lga = lga;
+        if (email !== undefined) updateData.email = email || null;
         if (phone) updateData.phone = phone;
         if (address) updateData.address = address;
         if (password) updateData.password = await bcrypt.hash(password, 12);
         if (active !== undefined && userRole !== UserRole.PARENT) updateData.active = active;
         if (avarta !== undefined) updateData.avarta = avarta;
 
-        const correctionFields = ['title', 'firstname', 'surname', 'othername', 'birthday', 'bloodgroup', 'gender', 'occupation', 'religion', 'state', 'lga', 'phone', 'address'] as const;
+        const correctionFields = ['title', 'firstname', 'surname', 'othername', 'birthday', 'bloodgroup', 'gender', 'occupation', 'religion', 'state', 'lga', 'email', 'phone', 'address'] as const;
         const updatedParent = await prisma.$transaction(async (tx) => {
             const currentParent = await tx.parent.findUnique({
                 where: { id },
@@ -185,6 +193,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
                     religion: true,
                     state: true,
                     lga: true,
+                    email: true,
                     phone: true,
                     address: true,
                     updatedAt: true,

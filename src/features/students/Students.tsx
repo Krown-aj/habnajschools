@@ -295,10 +295,26 @@ const Students: React.FC<StudentsProps> = ({
 
                         <Column field="gender" header="Gender" sortable />
                         <Column field="section" header="Section" sortable />
+                        <Column
+                            field="enrollmentStatus"
+                            header="Enrollment"
+                            sortable
+                            body={(rowData: StudentType) => (
+                                <span className={rowData.enrollmentStatus === "ENROLLED" ? "rounded bg-green-50 px-2 py-1 text-green-800" : "rounded bg-amber-50 px-2 py-1 text-amber-800"}>
+                                    {String(rowData.enrollmentStatus).toLowerCase()}
+                                </span>
+                            )}
+                        />
+                        <Column
+                            field="active"
+                            header="Account"
+                            sortable
+                            body={(rowData: StudentType) => rowData.active ? "Sign-in enabled" : "Sign-in disabled"}
+                        />
 
                         <Column
                             field="className"
-                            header="Class"
+                            header="Current class"
                             body={(rowData: StudentType) => (rowData as any).className || '–'}
                             sortable
                             filter

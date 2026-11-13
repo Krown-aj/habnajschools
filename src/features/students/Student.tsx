@@ -198,8 +198,18 @@ const Student: React.FC<StudentProps> = () => {
                                                 </div>
 
                                                 <div>
-                                                    <dt className="font-semibold">Class</dt>
+                                                    <dt className="font-semibold">Current class</dt>
                                                     <dd>{(studentData as StudentType & { class?: { name: string } })?.class?.name || "–"}</dd>
+                                                </div>
+
+                                                <div>
+                                                    <dt className="font-semibold">Enrollment status</dt>
+                                                    <dd>
+                                                        <Badge
+                                                            value={String((studentData as any)?.enrollmentStatus ?? "ENROLLED").toLowerCase()}
+                                                            severity={(studentData as any)?.enrollmentStatus === "ENROLLED" ? "success" : "warning"}
+                                                        />
+                                                    </dd>
                                                 </div>
 
                                                 <div>

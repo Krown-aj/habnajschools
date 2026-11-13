@@ -46,6 +46,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
                 phone: true,
                 gender: true,
                 active: true,
+                enrollmentStatus: true,
                 address: true,
                 state: true,
                 section: true,

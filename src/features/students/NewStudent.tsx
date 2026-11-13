@@ -11,9 +11,10 @@ import { Calendar } from "primereact/calendar";
 import { Button } from "primereact/button";
 import { Toast } from "primereact/toast";
 import { Dialog } from "primereact/dialog";
+import { Checkbox } from "primereact/checkbox";
 
 import { studentAdmissionSchema, type StudentAdmissionSchema } from "@/lib/schemas/index";
-import type { StudentAdmissionResult } from "@/lib/api/students";
+import type { PotentialStudentDuplicate, StudentAdmissionResult } from "@/lib/api/students";
 import Spinner from "@/components/Spinner/Spinner";
 import Uploader from "@/components/Uploader/Uploader";
 import { useGetClasses } from "@/hooks/useClasses";
@@ -75,6 +76,9 @@ const NewStudent: React.FC = () => {
     const [uploaded, setUploaded] = useState<{ path: string; id: string; url?: string | null } | null>(null);
     const [pendingAdmission, setPendingAdmission] = useState<StudentAdmissionSchema | null>(null);
     const [createdAdmission, setCreatedAdmission] = useState<StudentAdmissionResult | null>(null);
+    const [possibleDuplicates, setPossibleDuplicates] = useState<PotentialStudentDuplicate[]>([]);
+    const [duplicateReviewAcknowledged, setDuplicateReviewAcknowledged] = useState(false);
+    const [duplicateCheckLoading, setDuplicateCheckLoading] = useState(false);
 
     // Fetch all parents
     const { data: parentData, isLoading: isLoadingParents, isError: isErrorParents } = useGetParents();
@@ -150,7 +154,7 @@ const NewStudent: React.FC = () => {
 
     // A helper function to handle toast display
     const show = (
-        severity: "success" | "error",
+        severity: "success" | "error" | "warn",
         summary: string,
         detail: string
     ) => {
@@ -162,12 +166,37 @@ const NewStudent: React.FC = () => {
         router.back();
     };
 
-    const onSubmit = (data: StudentAdmissionSchema) => {
-        setPendingAdmission(data);
+    const onSubmit = async (data: StudentAdmissionSchema) => {
+        setDuplicateCheckLoading(true);
+        setPossibleDuplicates([]);
+        setDuplicateReviewAcknowledged(false);
+        try {
+            const response = await fetch("/api/students/duplicates", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                cache: "no-store",
+                body: JSON.stringify({ firstname: data.firstname, surname: data.surname, birthday: data.birthday }),
+            });
+            const result = await response.json().catch(() => null);
+            if (!response.ok) throw new Error(result?.error || "Could not check for possible duplicate students.");
+            const matches = Array.isArray(result?.matches) ? result.matches as PotentialStudentDuplicate[] : [];
+            setPossibleDuplicates(matches);
+            setDuplicateReviewAcknowledged(matches.length === 0);
+            setPendingAdmission(data);
+        } catch (error) {
+            show("error", "Duplicate check failed", error instanceof Error ? error.message : "Could not check for possible duplicate students.");
+        } finally {
+            setDuplicateCheckLoading(false);
+        }
     };
 
     const confirmAdmission = async () => {
         if (!pendingAdmission) return;
+        if (possibleDuplicates.length > 0 && !duplicateReviewAcknowledged) {
+            show("warn", "Review possible matches", "Confirm that you checked the listed records before continuing.");
+            return;
+        }
         const data = pendingAdmission;
         const normalizedBirthday: Date = typeof data.birthday === "string"
             ? new Date(data.birthday)
@@ -175,6 +204,7 @@ const NewStudent: React.FC = () => {
 
         const payload = {
             ...data,
+            duplicateReviewAcknowledged: true,
             birthday: normalizedBirthday,
             admissiondate: new Date(),
             avarta: uploaded ? uploaded.path : "",
@@ -186,6 +216,12 @@ const NewStudent: React.FC = () => {
             setCreatedAdmission(created);
             reset();
         } catch (err: any) {
+            if (err?.code === "POSSIBLE_STUDENT_DUPLICATE" && Array.isArray(err.matches)) {
+                setPossibleDuplicates(err.matches);
+                setDuplicateReviewAcknowledged(false);
+                show("warn", "Possible matching record found", "Review the records below before confirming this admission.");
+                return;
+            }
             console.error("Mutation Error:", err);
             show("error", "Creation Error", err.message || "Failed to create new student record, please try again.");
         }
@@ -488,6 +524,11 @@ const NewStudent: React.FC = () => {
                                     <InputText id="newGuardian.othername" {...register("newGuardian.othername")} className="w-full" />
                                 </div>
                                 <div>
+                                    <label htmlFor="newGuardian.email">Email (optional)</label>
+                                    <InputText id="newGuardian.email" type="email" autoComplete="email" {...register("newGuardian.email")} className="w-full" />
+                                    {(errors as any).newGuardian?.email && <small className="p-error">{(errors as any).newGuardian.email.message}</small>}
+                                </div>
+                                <div>
                                     <label htmlFor="newGuardian.phone">Phone (login username)</label>
                                     <InputText id="newGuardian.phone" {...register("newGuardian.phone")} className="w-full" />
                                     {(errors as any).newGuardian?.phone && <small className="p-error">{(errors as any).newGuardian.phone.message}</small>}
@@ -534,10 +575,10 @@ const NewStudent: React.FC = () => {
                             onClick={handleBack}
                         />
                         <Button
-                            label="Review Admission"
+                            label={duplicateCheckLoading ? "Checking records…" : "Review Admission"}
                             type="submit"
                             className="p-button-primary"
-                            disabled={saving || loading}
+                            disabled={saving || loading || duplicateCheckLoading}
                         />
                     </div>
                 </form>
@@ -546,20 +587,40 @@ const NewStudent: React.FC = () => {
             <Dialog
                 header="Review admission"
                 visible={Boolean(pendingAdmission)}
-                onHide={() => setPendingAdmission(null)}
+                onHide={() => { setPendingAdmission(null); setPossibleDuplicates([]); setDuplicateReviewAcknowledged(false); }}
                 footer={(
                     <div className="flex justify-end gap-2">
-                        <Button label="Back to form" outlined onClick={() => setPendingAdmission(null)} disabled={saving} />
-                        <Button label="Confirm admission" onClick={confirmAdmission} loading={saving} disabled={saving} />
+                        <Button label="Back to form" outlined onClick={() => { setPendingAdmission(null); setPossibleDuplicates([]); setDuplicateReviewAcknowledged(false); }} disabled={saving} />
+                        <Button label="Confirm admission" onClick={confirmAdmission} loading={saving} disabled={saving || (possibleDuplicates.length > 0 && !duplicateReviewAcknowledged)} />
                     </div>
                 )}
             >
                 <p>Check these details before creating the official student record.</p>
+                {possibleDuplicates.length > 0 && (
+                    <div className="mt-4 rounded-md border border-amber-300 bg-amber-50 p-3" role="alert">
+                        <p className="font-semibold text-amber-900">Possible existing student records</p>
+                        <p className="mt-1 text-sm text-amber-900">These records have the same first name, surname, and a nearby birth date. If one is this student, go back and use the existing record. Do not create another account.</p>
+                        <ul className="mt-3 space-y-2">
+                            {possibleDuplicates.map((match) => (
+                                <li key={match.id} className="rounded border border-amber-200 bg-white p-2 text-sm">
+                                    <span className="font-medium">{`${match.firstname} ${match.othername ?? ""} ${match.surname}`.replace(/\s+/g, " ").trim()}</span>
+                                    <span>{` · ${match.admissionnumber} · DOB ${new Date(match.birthday).toLocaleDateString()} · ${match.class.name} · ${match.enrollmentStatus.toLowerCase()}`}</span>
+                                    <span className="block text-gray-600">Guardian: {`${match.parent.firstname} ${match.parent.surname}`}</span>
+                                </li>
+                            ))}
+                        </ul>
+                        <div className="mt-3 flex items-start gap-2">
+                            <Checkbox inputId="duplicate-review-acknowledged" checked={duplicateReviewAcknowledged} onChange={(event) => setDuplicateReviewAcknowledged(Boolean(event.checked))} />
+                            <label htmlFor="duplicate-review-acknowledged" className="text-sm text-amber-950">I checked these records and confirm this is a different student.</label>
+                        </div>
+                    </div>
+                )}
                 <dl className="mt-4 grid grid-cols-1 gap-3">
                     <div><dt className="font-semibold">Student</dt><dd>{`${pendingAdmission?.firstname ?? ""} ${pendingAdmission?.othername ?? ""} ${pendingAdmission?.surname ?? ""}`.trim()}</dd></div>
                     <div><dt className="font-semibold">Class</dt><dd>{reviewClassName}</dd></div>
                     <div><dt className="font-semibold">Parent/guardian</dt><dd>{reviewGuardianName}</dd></div>
                     {pendingAdmission?.guardianMode === "new" && <div><dt className="font-semibold">Guardian phone</dt><dd>{pendingAdmission.newGuardian.phone}</dd></div>}
+                    {pendingAdmission?.guardianMode === "new" && pendingAdmission.newGuardian.email && <div><dt className="font-semibold">Guardian email</dt><dd>{pendingAdmission.newGuardian.email}</dd></div>}
                 </dl>
             </Dialog>
 
@@ -578,6 +639,7 @@ const NewStudent: React.FC = () => {
                         <p><strong>Class:</strong> {createdAdmission.class.name}</p>
                         <p><strong>Parent/guardian:</strong> {`${createdAdmission.parent.title} ${createdAdmission.parent.firstname} ${createdAdmission.parent.surname}`.trim()}</p>
                         <p><strong>Guardian login username:</strong> {createdAdmission.parent.phone}</p>
+                        {createdAdmission.parent.email && <p><strong>Guardian email:</strong> {createdAdmission.parent.email}</p>}
                         <p className="text-sm text-gray-600">The guardian's unique initial password was set in the form. Share it privately.</p>
                     </div>
                 )}

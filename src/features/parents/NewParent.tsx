@@ -70,6 +70,7 @@ const NewParent: React.FC = () => {
             bloodgroup: "",
             occupation: "",
             religion: "",
+            email: "",
             phone: "",
             state: "",
             lga: "",
@@ -214,6 +215,12 @@ const NewParent: React.FC = () => {
                             )}
                         />
                         {errors.gender && <small className="p-error">{errors.gender.message}</small>}
+                    </div>
+
+                    <div className="p-field">
+                        <label htmlFor="email">Email (optional)</label>
+                        <InputText id="email" type="email" autoComplete="email" {...register("email" as any)} className={errors.email ? "p-invalid w-full" : "w-full"} />
+                        {errors.email && <small className="p-error">{errors.email.message}</small>}
                     </div>
 
                     <div className="p-field">

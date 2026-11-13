@@ -6,6 +6,17 @@ import { tr } from '@faker-js/faker';
 export const idSchema = z.string().cuid();
 export const emailSchema = z.string().email();
 export const phoneSchema = z.string().min(10, { message: "Phone number must be at least 10 characters long." }).max(15);
+const guardianPhoneSchema = z.string().trim().min(10).max(25)
+    .regex(/^\+?[0-9\s().-]+$/, "Enter a valid phone number using digits and common separators.")
+    .transform((value) => value.replace(/[\s().-]/g, ""))
+    .refine((value) => {
+        const digits = value.startsWith("+") ? value.slice(1) : value;
+        return digits.length >= 10 && digits.length <= 15;
+    }, "Phone number must contain 10 to 15 digits.");
+const guardianEmailSchema = z.union([
+    z.string().trim().toLowerCase().email("Enter a valid email address."),
+    z.literal(""),
+]).optional();
 export const passwordSchema = z.string().min(12, "Password must be at least 12 characters");
 
 // Administration Schema
@@ -69,11 +80,14 @@ const admissionGuardianSchema = z.object({
     surname: studentNameSchema,
     othername: studentOptionalTextSchema,
     gender: z.nativeEnum(UserSex),
-    phone: phoneSchema.trim(),
+    phone: guardianPhoneSchema,
+    email: guardianEmailSchema,
     password: passwordSchema,
 });
 
-const studentAdmissionFieldsSchema = studentSchema.omit({ parentid: true });
+const studentAdmissionFieldsSchema = studentSchema.omit({ parentid: true }).extend({
+    duplicateReviewAcknowledged: z.boolean().optional().default(false),
+});
 export const studentAdmissionSchema = z.discriminatedUnion("guardianMode", [
     studentAdmissionFieldsSchema.extend({
         guardianMode: z.literal("existing"),
@@ -85,6 +99,13 @@ export const studentAdmissionSchema = z.discriminatedUnion("guardianMode", [
     }),
 ]);
 export type StudentAdmissionSchema = z.infer<typeof studentAdmissionSchema>;
+
+export const studentDuplicateCheckSchema = z.object({
+    firstname: studentNameSchema,
+    surname: studentNameSchema,
+    birthday: studentBirthdaySchema,
+});
+export type StudentDuplicateCheckSchema = z.infer<typeof studentDuplicateCheckSchema>;
 
 export const studentClassMovementSchema = z.object({
     toClassId: idSchema,
@@ -158,8 +179,8 @@ export const parentSchema = z.object({
     religion: z.string().optional(),
     state: z.string().optional(),
     lga: z.string().optional(),
-    /* email: emailSchema.optional(), */
-    phone: phoneSchema,
+    email: guardianEmailSchema,
+    phone: guardianPhoneSchema,
     avarta: z.string().optional(),
     address: z.string().optional(),
     password: passwordSchema,

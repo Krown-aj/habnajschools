@@ -76,7 +76,7 @@ const movementStatusOptions = [
 
 type StudentMovement = {
     id: string;
-    session: string;
+    session: string | null;
     promotedAt: string;
     status: string;
     remark: string | null;
@@ -509,8 +509,10 @@ const EditStudent: React.FC = () => {
                 <section id="class-placement" className="w-[96%] mx-auto mb-5 rounded-md border border-gray-200 bg-white p-4">
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div>
-                            <h3 className="text-lg font-semibold text-gray-900">Class placement history</h3>
-                            <p className="text-sm text-gray-600">Current class: {(studentData as any)?.class?.name || "Unknown"}</p>
+                            <h3 className="text-lg font-semibold text-gray-900">Enrollment and class history</h3>
+                            <p className="text-sm text-gray-600">
+                                Current class: {(studentData as any)?.class?.name || "Unknown"} · Enrollment status: {String((studentData as any)?.enrollmentStatus ?? "ENROLLED").toLowerCase()}
+                            </p>
                         </div>
                         <Button label="Promote or transfer" icon="pi pi-arrow-right" onClick={() => setMovementDialogOpen(true)} />
                     </div>
@@ -518,7 +520,7 @@ const EditStudent: React.FC = () => {
                     {movementHistoryLoading && <p className="mt-3 text-sm text-gray-600">Loading class history…</p>}
                     {movementHistoryError && <p role="alert" className="mt-3 text-sm text-red-700">{movementHistoryError}</p>}
                     {!movementHistoryLoading && !movementHistoryError && movementHistory.length === 0 && (
-                        <p className="mt-3 text-sm text-gray-600">No class movements recorded yet.</p>
+                        <p className="mt-3 text-sm text-gray-600">No enrollment or class history is recorded for this student.</p>
                     )}
                     {movementHistory.length > 0 && (
                         <div className="mt-4 overflow-x-auto">
@@ -528,8 +530,8 @@ const EditStudent: React.FC = () => {
                                     {movementHistory.map((movement) => (
                                         <tr key={movement.id} className="border-b">
                                             <td className="p-2">{new Date(movement.promotedAt).toLocaleDateString()}</td>
-                                            <td className="p-2">{movement.session}</td>
-                                            <td className="p-2">{movement.status.toLowerCase()}</td>
+                                            <td className="p-2">{movement.session || "No matching term on record"}</td>
+                                            <td className="p-2">{movement.status === "ENROLLED" ? "Initial enrollment" : movement.status.toLowerCase()}</td>
                                             <td className="p-2">{movement.fromClass.name} → {movement.toClass.name}</td>
                                             <td className="p-2">{movement.remark || "—"}</td>
                                             <td className="p-2">{movement.actorLabel}</td>

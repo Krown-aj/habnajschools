@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { Prisma } from '@/generated/prisma';
+import { Prisma, PromotionStatus } from '@/generated/prisma';
 import prisma from '@/lib/prisma';
 import { studentAdmissionSchema, studentDeletionSchema } from '@/lib/schemas/index';
+import { findPotentialStudentDuplicates } from '@/lib/student-duplicates';
 import { validateSession, validateRequestBody, handleError, successResponse, UserRole } from '@/lib/utils/api-helpers';
 import bcrypt from 'bcryptjs';
 
@@ -23,8 +24,11 @@ const studentAdmissionResponseSelect = {
   house: true,
   bloodgroup: true,
   active: true,
+  enrollmentStatus: true,
+  classid: true,
+  admissiondate: true,
   class: { select: { id: true, name: true, category: true } },
-  parent: { select: { id: true, title: true, firstname: true, surname: true, othername: true, phone: true } },
+  parent: { select: { id: true, title: true, firstname: true, surname: true, othername: true, phone: true, email: true } },
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.StudentSelect;
@@ -157,6 +161,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         gender: true,
         religion: true,
         section: true,
+        enrollmentStatus: true,
+        classid: true,
+        admissiondate: true,
         house: true,
         bloodgroup: true,
         active: true,
@@ -232,6 +239,15 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const parentid = guardianMode === 'existing' ? admission.parentid : undefined;
     const newGuardian = guardianMode === 'new' ? admission.newGuardian : undefined;
 
+    const possibleDuplicates = await findPotentialStudentDuplicates(prisma, admission);
+    if (possibleDuplicates.length > 0 && !admission.duplicateReviewAcknowledged) {
+      return NextResponse.json({
+        error: 'Possible matching student records were found. Review them before confirming this admission.',
+        code: 'POSSIBLE_STUDENT_DUPLICATE',
+        matches: possibleDuplicates,
+      }, { status: 409, headers: { 'Cache-Control': 'private, no-store' } });
+    }
+
     if (guardianMode === 'existing' && parentid) {
       const parent = await prisma.parent.findUnique({ where: { id: parentid }, select: { id: true } });
       if (!parent) {
@@ -279,6 +295,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
                 surname: newGuardian.surname,
                 othername: newGuardian.othername,
                 gender: newGuardian.gender,
+                email: newGuardian.email || null,
                 phone: newGuardian.phone,
                 password: hashedGuardianPassword,
                 active: true,
@@ -288,7 +305,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             linkedParentId = guardian.id;
           }
 
-          return tx.student.create({
+          const student = await tx.student.create({
             data: {
               admissionnumber,
               firstname,
@@ -312,6 +329,30 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             },
             select: studentAdmissionResponseSelect,
           });
+
+          const admissionTerm = await tx.term.findFirst({
+            where: {
+              start: { lte: admissiondate },
+              end: { gte: admissiondate },
+            },
+            orderBy: { start: 'desc' },
+            select: { session: true },
+          });
+
+          await tx.studentPromotion.create({
+            data: {
+              studentId: student.id,
+              fromClassId: classid,
+              toClassId: classid,
+              session: admissionTerm?.session ?? null,
+              promotedAt: admissiondate,
+              status: PromotionStatus.ENROLLED,
+              remark: 'Initial enrollment',
+              actorId: validation.session!.user.id,
+            },
+          });
+
+          return student;
         });
         break;
       } catch (error) {
@@ -332,7 +373,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return successResponse(newStudent, 201);
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error && error.code === 'P2002') {
-      return NextResponse.json({ error: 'A guardian phone number or admission number already exists' }, { status: 409 });
+      return NextResponse.json({ error: 'A guardian phone number, guardian email, or admission number already exists' }, { status: 409 });
     }
     return handleError(error, 'Failed to create student');
   }

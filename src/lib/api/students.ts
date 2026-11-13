@@ -13,6 +13,7 @@ export type StudentAdmissionResult = StudentModel & {
         surname: string;
         othername: string | null;
         phone: string;
+        email: string | null;
     };
 };
 
@@ -22,13 +23,28 @@ const DEFAULT_FETCH_OPTIONS: RequestInit = {
     credentials: 'include',
 };
 
+export type PotentialStudentDuplicate = {
+    id: string;
+    admissionnumber: string;
+    firstname: string;
+    othername: string | null;
+    surname: string;
+    birthday: string | Date;
+    enrollmentStatus: string;
+    class: { name: string };
+    parent: { firstname: string; surname: string };
+};
+
 const parseJsonOrThrow = async (res: Response, fallbackMsg = 'Request failed') => {
     if (res.ok) {
         const json = await res.json().catch(() => null);
         return json;
     }
-    const err = await res.json().catch(() => ({ error: fallbackMsg }));
-    throw new Error(err?.error || fallbackMsg);
+    const payload = await res.json().catch(() => ({ error: fallbackMsg }));
+    const error = new Error(payload?.error || fallbackMsg) as Error & { code?: string; matches?: PotentialStudentDuplicate[] };
+    error.code = payload?.code;
+    error.matches = Array.isArray(payload?.matches) ? payload.matches : undefined;
+    throw error;
 };
 
 /**

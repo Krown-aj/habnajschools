@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { createHash } from "node:crypto";
 import prisma from "./prisma";
 import { checkRateLimit } from "./rate-limit";
+import { normalizePhoneNumber } from "./utils/phone";
 
 const passwordVersion = (passwordHash: string | null) =>
     createHash("sha256").update(passwordHash ?? "").digest("hex");
@@ -141,7 +142,8 @@ export const authOptions: NextAuthOptions = {
                     }
 
                     // Parent (username is phone)
-                    const parent = await prisma.parent.findUnique({ where: { phone: username } });
+                    const parent = await prisma.parent.findUnique({ where: { phone: username } })
+                        ?? await prisma.parent.findUnique({ where: { phone: normalizePhoneNumber(username) } });
                     if (parent) {
                         if (!parent.active) {
                             throw new Error("invalid_credentials");

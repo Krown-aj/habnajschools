@@ -7,7 +7,7 @@ datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
 }
-
+ 
 model Administration {
   id            String         @id @default(cuid())
   email         String         @unique
@@ -442,7 +442,7 @@ model StudentPromotion {
   studentId   String
   fromClassId String
   toClassId   String
-  session     String
+  session     String?
   promotedAt  DateTime        @default(now())
   status      PromotionStatus
   remark      String?
@@ -620,6 +620,7 @@ enum TraitCategory {
 }
 
 enum PromotionStatus {
+  ENROLLED
   PROMOTED
   REPEATED
   TRANSFERRED
