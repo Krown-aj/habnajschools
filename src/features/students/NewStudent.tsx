@@ -111,7 +111,6 @@ const NewStudent: React.FC = () => {
             address: "",
             state: "",
             lga: "",
-            password: "",
             avarta: "",
             parentid: "",
             classid: "",
@@ -272,18 +271,6 @@ const NewStudent: React.FC = () => {
                             chooseLabel="Drag & Drop or Click to Upload Profile Picture"
                             dropboxFolder="/habnajschools"
                         />
-                    </div>
-                    <div className="p-field">
-                        <label htmlFor="password">Unique initial password (at least 12 characters)</label>
-                        <InputText
-                            id="password"
-                            type="password"
-                            autoComplete="new-password"
-                            {...register("password")}
-                            className={errors.password ? "p-invalid w-full" : "w-full"}
-                        />
-                        {errors.password && <small className="p-error">{errors.password.message}</small>}
-                        <small className="block mt-1">Share it privately with the family and ask them to change it after signing in.</small>
                     </div>
                     <div className="p-field grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
@@ -534,12 +521,6 @@ const NewStudent: React.FC = () => {
                                     {(errors as any).newGuardian?.phone && <small className="p-error">{(errors as any).newGuardian.phone.message}</small>}
                                 </div>
                             </div>
-                            <div>
-                                <label htmlFor="newGuardian.password">Unique initial password (at least 12 characters)</label>
-                                <InputText id="newGuardian.password" type="password" autoComplete="new-password" {...register("newGuardian.password")} className="w-full" />
-                                {(errors as any).newGuardian?.password && <small className="p-error">{(errors as any).newGuardian.password.message}</small>}
-                                <small className="block mt-1">Share it privately with the guardian and ask them to change it after signing in.</small>
-                            </div>
                         </div>
                     )}
 
@@ -640,7 +621,7 @@ const NewStudent: React.FC = () => {
                         <p><strong>Parent/guardian:</strong> {`${createdAdmission.parent.title} ${createdAdmission.parent.firstname} ${createdAdmission.parent.surname}`.trim()}</p>
                         <p><strong>Guardian login username:</strong> {createdAdmission.parent.phone}</p>
                         {createdAdmission.parent.email && <p><strong>Guardian email:</strong> {createdAdmission.parent.email}</p>}
-                        <p className="text-sm text-gray-600">The guardian's unique initial password was set in the form. Share it privately.</p>
+                        <p className="text-sm text-gray-600">The default password is password. Ask the guardian to change it after signing in.</p>
                     </div>
                 )}
             </Dialog>

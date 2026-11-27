@@ -1,6 +1,6 @@
 import React, { useState, useRef, useCallback } from "react";
 import { FaPlus } from "react-icons/fa";
-import { User, Shield, Trash2, ToggleLeft, ToggleRight } from "lucide-react";
+import { User, Shield, Trash2, ToggleLeft, ToggleRight, KeyRound } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { DataTable } from "primereact/datatable";
@@ -22,6 +22,7 @@ import {
     useDeleteAdministrations
 } from "@/hooks/useAdministrations";
 import type { Administration } from "@/generated/prisma";
+import { resetUserPassword } from "@/lib/client/reset-user-password";
 
 type AdminsProps = {
     title?: string;
@@ -143,6 +144,18 @@ const Admins: React.FC<AdminsProps> = ({
 
     const getOverlayActions = useCallback((currentAdmin: Administration) => {
         const allActions = [
+            ...(role.toLowerCase() === "super" && currentAdmin.role === "Admin" ? [{
+                label: "Reset password",
+                icon: <KeyRound className="w-4 h-4 mr-2" />,
+                action: async () => {
+                    try {
+                        await resetUserPassword(currentAdmin.id, "admin");
+                        show("success", "Password reset", "Admin password reset to the default password.");
+                    } catch (error) {
+                        show("error", "Reset failed", error instanceof Error ? error.message : "Could not reset password.");
+                    }
+                },
+            }] : []),
             { label: "Admin", icon: <User className="w-4 h-4 mr-2" />, action: () => updateRole(currentAdmin, "Admin") },
             { label: "Super", icon: <Shield className="w-4 h-4 mr-2" />, action: () => updateRole(currentAdmin, "Super") },
             { label: currentAdmin.active ? "Disable" : "Enable", icon: currentAdmin.active ? <ToggleLeft className="w-4 h-4 mr-2" /> : <ToggleRight className="w-4 h-4 mr-2" />, action: () => updateStatus(currentAdmin, !currentAdmin.active) },
@@ -154,7 +167,7 @@ const Admins: React.FC<AdminsProps> = ({
         );
 
         return role.toLowerCase() === "super" ? filteredActions : filteredActions.filter(a => a.label.toLowerCase() !== "super");
-    }, [role, updateRole, updateStatus, deleteOne]);
+    }, [role, updateRole, updateStatus, deleteOne, show]);
 
     const statusBodyTemplate = useCallback((row: Administration) => (
         <span className="flex items-center justify-center">

@@ -231,7 +231,6 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       state,
       lga,
       avarta,
-      password,
       active,
       classid,
     } = admission;
@@ -268,8 +267,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     const [hashedPassword, hashedGuardianPassword] = await Promise.all([
-      bcrypt.hash(password, 12),
-      guardianMode === 'new' && newGuardian ? bcrypt.hash(newGuardian.password, 12) : Promise.resolve(null),
+      bcrypt.hash('password', 12),
+      guardianMode === 'new' && newGuardian ? bcrypt.hash('password', 12) : Promise.resolve(null),
     ]);
 
     // Read and allocate within the same transaction as the insert. If another

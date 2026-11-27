@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useRef, useCallback } from "react";
 import { FaPlus } from "react-icons/fa";
-import { Trash2, Edit, Eye, Users } from "lucide-react";
+import { Trash2, Edit, Eye, Users, KeyRound } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { DataTable } from "primereact/datatable";
@@ -17,6 +17,7 @@ import { Toast } from "primereact/toast";
 
 import Spinner from "@/components/Spinner/Spinner";
 import { useGetParents, useDeleteParents, useInvalidateParents } from "@/hooks/useParents";
+import { resetUserPassword } from "@/lib/client/reset-user-password";
 
 type ParentsProps = {
     title?: string;
@@ -120,6 +121,18 @@ const Parents: React.FC<ParentsProps> = ({
                 icon: <Edit className="w-4 h-4 mr-2" />,
                 action: () => currentParent && handleEdit(currentParent),
             },
+            ...(role.toLowerCase() === "admin" || role.toLowerCase() === "super" ? [{
+                label: "Reset password",
+                icon: <KeyRound className="w-4 h-4 mr-2" />,
+                action: async () => {
+                    try {
+                        await resetUserPassword(currentParent.id, "parent");
+                        show("success", "Password reset", "Parent password reset to the default password.");
+                    } catch (error) {
+                        show("error", "Reset failed", error instanceof Error ? error.message : "Could not reset password.");
+                    }
+                },
+            }] : []),
             /* {
                 label: "Delete",
                 icon: <Trash2 className="w-4 h-4 mr-2" />,
@@ -131,7 +144,7 @@ const Parents: React.FC<ParentsProps> = ({
                 action: () => currentParent && deleteOne(currentParent.id)
             },
         ],
-        [handleEdit, handleView]
+        [handleEdit, handleView, role, show]
     );
 
     // Delete flow using deleteMutation (React Query)

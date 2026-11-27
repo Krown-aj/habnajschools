@@ -3,7 +3,6 @@ import prisma from '@/lib/prisma';
 import { Prisma } from '@/generated/prisma';
 import { teacherUpdateSchema } from '@/lib/schemas/index';
 import { validateSession, validateRequestBody, handleError, successResponse, checkResourceExists, UserRole } from '@/lib/utils/api-helpers';
-import bcrypt from 'bcryptjs';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse> {
     try {
@@ -125,7 +124,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         const bodyValidation = await validateRequestBody(request, teacherUpdateSchema);
         if (bodyValidation.error) return bodyValidation.error;
 
-        const { title, firstname, surname, othername, birthday, bloodgroup, gender, state, lga, email, phone, address, avarta, password, active, section, qualification } = bodyValidation.data!;
+        const { title, firstname, surname, othername, birthday, bloodgroup, gender, state, lga, email, phone, address, avarta, active, section, qualification } = bodyValidation.data!;
 
         // Check for email or phone conflicts
         if (email || phone) {
@@ -161,7 +160,6 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         if (phone !== undefined) updateData.phone = phone;
         if (address) updateData.address = address;
         if (avarta !== undefined) updateData.avarta = avarta;
-        if (password) updateData.password = await bcrypt.hash(password, 12);
         if (section !== undefined) updateData.section = section;
         if (active !== undefined && userRole !== UserRole.TEACHER) updateData.active = active;
 

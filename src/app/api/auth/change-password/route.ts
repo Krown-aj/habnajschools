@@ -26,7 +26,11 @@ const changePasswordSchema = z.object({
     userId: z.string().min(1),
     role: z.enum(["super", "admin", "teacher", "student", "parent"]),
     oldPassword: z.string().optional(),
-    newPassword: z.string().min(12, "New password must be at least 12 characters"),
+    newPassword: z.string().min(12, "New password must be at least 12 characters").optional(),
+    resetToDefault: z.boolean().optional().default(false),
+}).refine((body) => body.resetToDefault || Boolean(body.newPassword), {
+    message: "Choose a new password.",
+    path: ["newPassword"],
 });
 
 type ChangePasswordBody = z.infer<typeof changePasswordSchema>;
@@ -53,7 +57,7 @@ export async function POST(request: NextRequest) {
         const bodyValidation = await validateRequestBody(request, changePasswordSchema);
         if (bodyValidation.error) return bodyValidation.error;
 
-        const { userId, role, oldPassword, newPassword } = bodyValidation.data as ChangePasswordBody;
+        const { userId, role, oldPassword, newPassword, resetToDefault } = bodyValidation.data as ChangePasswordBody;
 
         // Helper: select model based on role
         const getModel = (r: ChangePasswordBody["role"]) => {
@@ -77,13 +81,7 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: "Invalid role" }, { status: 400 });
         }
 
-        // If the requester is changing someone else's password, only allow elevated roles
         const isChangingOthers = session!.user.id !== userId;
-        const elevatedRoles = [UserRole.SUPER, UserRole.ADMIN, UserRole.MANAGEMENT];
-
-        if (isChangingOthers && !elevatedRoles.includes(sessionUserRole)) {
-            return NextResponse.json({ error: "Access denied" }, { status: 403 });
-        }
 
         // Bind self-service changes to the authenticated account type. Without
         // this check, a caller could pair their own ID with another model role.
@@ -102,7 +100,26 @@ export async function POST(request: NextRequest) {
             return NextResponse.json({ error: `${modelInfo.name} not found` }, { status: 404 });
         }
 
-        // If user is changing their own password, oldPassword is required and must match
+        if (isChangingOthers) {
+            if (!resetToDefault || ![UserRole.SUPER, UserRole.ADMIN].includes(sessionUserRole)) {
+                return NextResponse.json({ error: "Access denied" }, { status: 403 });
+            }
+
+            if (role === "admin" || role === "super") {
+                if (sessionUserRole !== UserRole.SUPER) {
+                    return NextResponse.json({ error: "Only a super admin can reset admin passwords." }, { status: 403 });
+                }
+                const targetAdmin = await prisma.administration.findUnique({ where: { id: userId }, select: { role: true } });
+                if (!targetAdmin || targetAdmin.role !== "Admin") {
+                    return NextResponse.json({ error: "A super admin cannot reset another super admin password." }, { status: 403 });
+                }
+            } else if (!["teacher", "student", "parent"].includes(role)) {
+                return NextResponse.json({ error: "Access denied" }, { status: 403 });
+            }
+        } else if (sessionUserRole !== role) {
+            return NextResponse.json({ error: "Access denied" }, { status: 403 });
+        }
+
         if (!isChangingOthers) {
             if (!oldPassword) {
                 return NextResponse.json({ error: "Old password is required", code: "missing_old_password" }, { status: 400 });
@@ -114,14 +131,10 @@ export async function POST(request: NextRequest) {
             if (!isValid) {
                 return NextResponse.json({ code: "invalid_old_password", message: "Old password is incorrect." }, { status: 401 });
             }
-        } else {
-            if (sessionUserRole !== UserRole.SUPER && role === "admin") {
-                return NextResponse.json({ error: "Access denied to change administrator password" }, { status: 403 });
-            }
         }
 
         // Hash new password and update appropriate model
-        const hashed = await bcrypt.hash(newPassword, 12);
+        const hashed = await bcrypt.hash(isChangingOthers ? "password" : newPassword!, 12);
 
         // Build update payload and select fields to return
         const updateData: any = { password: hashed };

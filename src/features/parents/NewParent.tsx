@@ -75,7 +75,6 @@ const NewParent: React.FC = () => {
             state: "",
             lga: "",
             address: "",
-            password: "",
             active: true,
         },
     });
@@ -107,7 +106,6 @@ const NewParent: React.FC = () => {
             ...data,
             birthday: normalizedBirthday as any,
             avarta: uploaded?.path ?? "",
-            password: data.password,
         };
 
         // trigger mutation
@@ -153,18 +151,6 @@ const NewParent: React.FC = () => {
 
             <div className="space-y-4 p-4">
                 <form onSubmit={handleSubmit(onSubmit)} className="p-fluid space-y-4">
-                    <div className="p-field">
-                        <label htmlFor="password">Unique initial password (at least 12 characters)</label>
-                        <InputText
-                            id="password"
-                            type="password"
-                            autoComplete="new-password"
-                            {...register("password" as any)}
-                            className={(errors as any).password ? "p-invalid w-full" : "w-full"}
-                        />
-                        {(errors as any).password && <small className="p-error">{(errors as any).password.message}</small>}
-                        <small className="block mt-1">Share it privately with the parent and ask them to change it after signing in.</small>
-                    </div>
                     <div className="p-field">
                         <Uploader
                             onUploadSuccess={(meta) => setUploaded(meta)}

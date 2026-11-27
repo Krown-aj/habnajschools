@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { administrationUpdateSchema } from '@/lib/schemas/index';
 import { validateSession, validateRequestBody, handleError, successResponse, checkResourceExists, UserRole } from '@/lib/utils/api-helpers';
-import bcrypt from 'bcryptjs';
 
 export async function GET(
     request: NextRequest,
@@ -71,7 +70,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         const bodyValidation = await validateRequestBody(request, administrationUpdateSchema);
         if (bodyValidation.error) return bodyValidation.error;
 
-        const { email, password, role, active, username, avatar } = bodyValidation.data!;
+        const { email, role, active, username, avatar } = bodyValidation.data!;
 
         // Check for email conflicts
         if (email) {
@@ -98,7 +97,6 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         const updateData: any = {};
         if (role) updateData.role = role;
         if (active !== undefined) updateData.active = active;
-        if (password) updateData.password = await bcrypt.hash(password, 12);
         if (username !== undefined) updateData.username = username;
         if (avatar !== undefined) updateData.avarta = avatar;
 

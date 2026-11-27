@@ -79,7 +79,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         const bodyValidation = await validateRequestBody(request, parentSchema);
         if (bodyValidation.error) return bodyValidation.error;
 
-        const { title, firstname, surname, othername, birthday, bloodgroup, gender, occupation, religion, state, lga, email, phone, address, password, active, avarta } = bodyValidation.data!;
+        const { title, firstname, surname, othername, birthday, bloodgroup, gender, occupation, religion, state, lga, email, phone, address, active, avarta } = bodyValidation.data!;
 
         // Check if email or phone already exists
         const existingParent = await prisma.parent.findFirst({
@@ -98,7 +98,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             );
         }
 
-        const hashedPassword = password ? await bcrypt.hash(password, 12) : null;
+        const hashedPassword = await bcrypt.hash('password', 12);
 
         const newParent = await prisma.parent.create({
             data: {

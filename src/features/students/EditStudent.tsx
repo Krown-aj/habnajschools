@@ -72,6 +72,7 @@ const movementStatusOptions = [
     { label: "Promoted", value: "PROMOTED" },
     { label: "Repeated", value: "REPEATED" },
     { label: "Transferred", value: "TRANSFERRED" },
+    { label: "Withdrawn", value: "WITHDRAWN" },
 ];
 
 type StudentMovement = {
@@ -213,8 +214,9 @@ const EditStudent: React.FC = () => {
     }, []);
 
     const submitClassMovement = async () => {
-        if (!destinationClassId || !movementSession.trim() || !movementDate || movementRemark.trim().length < 10) {
-            toast.current?.show({ severity: "warn", summary: "Information needed", detail: "Choose a class, enter the school session and effective date, and provide a reason of at least 10 characters." });
+        const isWithdrawal = movementStatus === "WITHDRAWN";
+        if ((!isWithdrawal && !destinationClassId) || !movementSession.trim() || !movementDate || movementRemark.trim().length < 10) {
+            toast.current?.show({ severity: "warn", summary: "Information needed", detail: `${isWithdrawal ? "" : "Choose a class, "}enter the school session and effective date, and provide a reason of at least 10 characters.` });
             return;
         }
         setMovementSaving(true);
@@ -223,7 +225,7 @@ const EditStudent: React.FC = () => {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 credentials: "include",
-                body: JSON.stringify({ toClassId: destinationClassId, session: movementSession, effectiveDate: movementDate.toISOString(), status: movementStatus, remark: movementRemark }),
+                body: JSON.stringify({ ...(isWithdrawal ? {} : { toClassId: destinationClassId }), session: movementSession, effectiveDate: movementDate.toISOString(), status: movementStatus, remark: movementRemark }),
             });
             const body = await response.json().catch(() => null);
             if (!response.ok) throw new Error(body?.error || "Failed to change class placement.");
@@ -231,7 +233,7 @@ const EditStudent: React.FC = () => {
             setMovementDialogOpen(false);
             setDestinationClassId("");
             setMovementRemark("");
-            toast.current?.show({ severity: "success", summary: "Class placement updated", detail: "The student’s new class and dated history have been saved." });
+            toast.current?.show({ severity: "success", summary: movementStatus === "WITHDRAWN" ? "Student withdrawn" : "Class placement updated", detail: movementStatus === "WITHDRAWN" ? "Enrollment was marked as withdrawn, student sign-in was disabled, and the dated history was saved." : "The student’s new class and dated history have been saved." });
             await Promise.all([
                 queryClient.invalidateQueries({ queryKey: ["students"] }),
                 queryClient.invalidateQueries({ queryKey: ["students", "detail", studentId] }),
@@ -331,7 +333,7 @@ const EditStudent: React.FC = () => {
                 <h2 className="text-lg sm:text-xl font-bold text-gray-900/80 p-4">Edit Student</h2>
                 <div className="flex flex-wrap items-center gap-2 p-4">
                     {canManagePlacement && (
-                        <Button label="Promote / Transfer" icon="pi pi-arrow-right" onClick={() => setMovementDialogOpen(true)} />
+                        <Button label="Promote / Transfer / Withdraw" icon="pi pi-arrow-right" onClick={() => setMovementDialogOpen(true)} />
                     )}
                     <Button
                         label="Back"
@@ -514,7 +516,7 @@ const EditStudent: React.FC = () => {
                                 Current class: {(studentData as any)?.class?.name || "Unknown"} · Enrollment status: {String((studentData as any)?.enrollmentStatus ?? "ENROLLED").toLowerCase()}
                             </p>
                         </div>
-                        <Button label="Promote or transfer" icon="pi pi-arrow-right" onClick={() => setMovementDialogOpen(true)} />
+                        <Button label="Promote, transfer, or withdraw" icon="pi pi-arrow-right" onClick={() => setMovementDialogOpen(true)} />
                     </div>
 
                     {movementHistoryLoading && <p className="mt-3 text-sm text-gray-600">Loading class history…</p>}
@@ -542,19 +544,23 @@ const EditStudent: React.FC = () => {
                         </div>
                     )}
 
-                    <Dialog header="Promote or transfer student" visible={movementDialogOpen} onHide={() => setMovementDialogOpen(false)} modal className="w-[95vw] max-w-2xl">
+                    <Dialog header="Update student placement or enrollment" visible={movementDialogOpen} onHide={() => setMovementDialogOpen(false)} modal className="w-[95vw] max-w-2xl">
                         <div className="grid grid-cols-1 gap-4 py-2 sm:grid-cols-2">
                             <div>
-                                <label htmlFor="movement-status" className="mb-1 block">Movement type</label>
+                                <label htmlFor="movement-status" className="mb-1 block">Action</label>
                                 <Dropdown id="movement-status" value={movementStatus} options={movementStatusOptions} onChange={(event) => {
                                     setMovementStatus(event.value);
                                     setDestinationClassId(event.value === "REPEATED" ? studentData?.classid || "" : "");
                                 }} className="w-full" />
                             </div>
-                            <div>
-                                <label htmlFor="movement-class" className="mb-1 block">New class</label>
-                                <Dropdown id="movement-class" value={destinationClassId} options={movementStatus === "REPEATED" ? classes.filter((option) => option.value === studentData?.classid) : classes.filter((option) => option.value !== studentData?.classid)} onChange={(event) => setDestinationClassId(event.value)} optionLabel="label" optionValue="value" placeholder="Select destination class" className="w-full" filter disabled={movementStatus === "REPEATED"} />
-                            </div>
+                            {movementStatus === "WITHDRAWN" ? (
+                                <p className="self-center text-sm text-amber-800">The current class will remain on record; enrollment will be marked withdrawn and student sign-in disabled.</p>
+                            ) : (
+                                <div>
+                                    <label htmlFor="movement-class" className="mb-1 block">New class</label>
+                                    <Dropdown id="movement-class" value={destinationClassId} options={movementStatus === "REPEATED" ? classes.filter((option) => option.value === studentData?.classid) : classes.filter((option) => option.value !== studentData?.classid)} onChange={(event) => setDestinationClassId(event.value)} optionLabel="label" optionValue="value" placeholder="Select destination class" className="w-full" filter disabled={movementStatus === "REPEATED"} />
+                                </div>
+                            )}
                             <div>
                                 <label htmlFor="movement-session" className="mb-1 block">School session</label>
                                 <Dropdown id="movement-session" value={movementSession} options={sessionOptions} onChange={(event) => setMovementSession(event.value ?? "")} placeholder={sessionsLoading ? "Loading sessions…" : "Select school session"} loading={sessionsLoading} disabled={sessionsLoading || sessionOptions.length === 0} className="w-full" />
@@ -571,7 +577,7 @@ const EditStudent: React.FC = () => {
                             </div>
                             <div className="flex justify-end gap-2 sm:col-span-2">
                                 <Button label="Cancel" outlined onClick={() => setMovementDialogOpen(false)} disabled={movementSaving} />
-                                <Button label="Save class movement" onClick={submitClassMovement} loading={movementSaving} disabled={movementSaving} />
+                                <Button label={movementStatus === "WITHDRAWN" ? "Record withdrawal" : "Save class movement"} onClick={submitClassMovement} loading={movementSaving} disabled={movementSaving} />
                             </div>
                         </div>
                     </Dialog>

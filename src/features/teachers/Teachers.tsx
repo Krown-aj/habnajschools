@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { FaPlus } from "react-icons/fa";
-import { Trash2, Edit, Eye, Users } from "lucide-react";
+import { Trash2, Edit, Eye, Users, KeyRound } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { DataTable } from "primereact/datatable";
@@ -18,6 +18,7 @@ import { Toast } from "primereact/toast";
 import { useGetTeachers, useDeleteTeachers } from "@/hooks/useTeachers";
 import Spinner from "@/components/Spinner/Spinner";
 import { Teacher as TeacherType } from '@/generated/prisma';
+import { resetUserPassword } from "@/lib/client/reset-user-password";
 
 // Extend TeacherType with computed fields for search/display
 type TeacherDisplayType = TeacherType & {
@@ -180,13 +181,25 @@ const Teachers: React.FC<TeachersProps> = ({
                 icon: <Edit className="w-4 h-4 mr-2" />,
                 action: () => currentTeacher && handleEdit(currentTeacher)
             },
+            ...(permit ? [{
+                label: "Reset password",
+                icon: <KeyRound className="w-4 h-4 mr-2" />,
+                action: async () => {
+                    try {
+                        await resetUserPassword(currentTeacher.id, "teacher");
+                        show("success", "Password reset", "Teacher password reset to the default password.");
+                    } catch (error) {
+                        show("error", "Reset failed", error instanceof Error ? error.message : "Could not reset password.");
+                    }
+                },
+            }] : []),
             {
                 label: "Delete",
                 icon: <Trash2 className="w-4 h-4 mr-2" />,
                 action: () => currentTeacher && deleteOne(currentTeacher.id)
             },
         ];
-    }, [deleteOne, handleEdit, handleView]);
+    }, [deleteOne, handleEdit, handleView, permit, show]);
 
     // Loading effect for initial load
     if (isLoading && !teachers.length) {

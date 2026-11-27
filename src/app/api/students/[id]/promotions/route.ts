@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { Prisma, PromotionStatus } from '@/generated/prisma';
+import { EnrollmentStatus, Prisma, PromotionStatus } from '@/generated/prisma';
 import prisma from '@/lib/prisma';
 import { studentClassMovementSchema } from '@/lib/schemas/index';
 import { handleError, successResponse, UserRole, validateRequestBody, validateSession } from '@/lib/utils/api-helpers';
@@ -55,11 +55,15 @@ export async function POST(request: NextRequest, { params }: RouteContext): Prom
     if (bodyValidation.error) return bodyValidation.error;
     const { toClassId, session, effectiveDate, status, remark } = bodyValidation.data!;
 
-    const destination = await prisma.class.findUnique({
-      where: { id: toClassId },
-      select: { id: true, name: true, section: true },
-    });
-    if (!destination) return NextResponse.json({ error: 'Selected class was not found.' }, { status: 400 });
+    const destination = status === PromotionStatus.WITHDRAWN || !toClassId
+      ? null
+      : await prisma.class.findUnique({
+          where: { id: toClassId },
+          select: { id: true, name: true, section: true },
+        });
+    if (status !== PromotionStatus.WITHDRAWN && !destination) {
+      return NextResponse.json({ error: 'Selected class was not found.' }, { status: 400 });
+    }
 
     const movedStudent = await prisma.$transaction(async (tx) => {
       const schoolTerm = await tx.term.findFirst({ where: { session }, select: { id: true } });
@@ -67,28 +71,34 @@ export async function POST(request: NextRequest, { params }: RouteContext): Prom
 
       const current = await tx.student.findUnique({
         where: { id },
-        select: { id: true, classid: true, section: true, updatedAt: true },
+        select: { id: true, classid: true, section: true, enrollmentStatus: true, updatedAt: true },
       });
       if (!current) throw new Error('Student not found.');
-      const sameClass = current.classid === destination.id;
+      if (current.enrollmentStatus !== EnrollmentStatus.ENROLLED) {
+        throw new Error('Only currently enrolled students can be moved or withdrawn.');
+      }
+      const destinationClassId = status === PromotionStatus.WITHDRAWN ? current.classid : destination!.id;
+      const sameClass = current.classid === destinationClassId;
       if (status === PromotionStatus.REPEATED && !sameClass) {
         throw new Error('A repeated year must keep the student in the current class.');
       }
-      if (status !== PromotionStatus.REPEATED && sameClass) {
+      if (status !== PromotionStatus.REPEATED && status !== PromotionStatus.WITHDRAWN && sameClass) {
         throw new Error('Choose a different class for promotion or transfer.');
       }
 
       const student = await tx.student.update({
         where: { id, classid: current.classid, updatedAt: current.updatedAt },
-        data: { classid: destination.id, section: destination.section ?? current.section },
-        select: { id: true, admissionnumber: true, classid: true, section: true },
+        data: status === PromotionStatus.WITHDRAWN
+          ? { enrollmentStatus: EnrollmentStatus.WITHDRAWN, active: false }
+          : { classid: destinationClassId, section: destination!.section ?? current.section },
+        select: { id: true, admissionnumber: true, classid: true, section: true, enrollmentStatus: true },
       });
 
       const movement = await tx.studentPromotion.create({
         data: {
           studentId: id,
           fromClassId: current.classid,
-          toClassId: destination.id,
+          toClassId: destinationClassId,
           session,
           promotedAt: effectiveDate instanceof Date ? effectiveDate : new Date(effectiveDate),
           status,
@@ -115,6 +125,9 @@ export async function POST(request: NextRequest, { params }: RouteContext): Prom
     }
     if (error instanceof Error && error.message === 'Select a school session configured in the system.') {
       return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+    if (error instanceof Error && error.message === 'Only currently enrolled students can be moved or withdrawn.') {
+      return NextResponse.json({ error: error.message }, { status: 409 });
     }
     if (error instanceof Error && (error.message === 'A repeated year must keep the student in the current class.' || error.message === 'Choose a different class for promotion or transfer.')) {
       return NextResponse.json({ error: error.message }, { status: 409 });

@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { FaPlus } from "react-icons/fa";
-import { Trash2, Edit, Eye, ArrowRightLeft } from "lucide-react";
+import { Trash2, Edit, Eye, ArrowRightLeft, KeyRound } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { DataTable } from "primereact/datatable";
@@ -19,6 +19,7 @@ import { Toast } from "primereact/toast";
 import { useGetStudents, useDeleteStudents } from "@/hooks/useStudents";
 import { Student as StudentType } from '@/generated/prisma';
 import Spinner from "@/components/ui/Spinner/Spinner";
+import { resetUserPassword } from "@/lib/client/reset-user-password";
 
 type StudentsProps = {
     title?: string;
@@ -186,7 +187,19 @@ const Students: React.FC<StudentsProps> = ({
                     action: () => currentStudent && handleEdit(currentStudent)
                 },
                 ...(canManagePlacement ? [{
-                    label: "Promote / Transfer",
+                    label: "Reset password",
+                    icon: <KeyRound className="w-4 h-4 mr-2" />,
+                    action: async () => {
+                        try {
+                            await resetUserPassword(currentStudent.id, "student");
+                            show("success", "Password reset", "Student password reset to the default password.");
+                        } catch (error) {
+                            show("error", "Reset failed", error instanceof Error ? error.message : "Could not reset password.");
+                        }
+                    },
+                }] : []),
+                ...(canManagePlacement ? [{
+                    label: "Student lifecycle",
                     icon: <ArrowRightLeft className="w-4 h-4 mr-2" />,
                     action: () => currentStudent && router.push(`/dashboard/${role}/students/${currentStudent.id}/edit#class-placement`),
                 }] : []),

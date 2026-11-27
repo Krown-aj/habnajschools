@@ -3,7 +3,6 @@ import prisma from '@/lib/prisma';
 import { Prisma } from '@/generated/prisma';
 import { studentDeletionSchema, studentUpdateSchema } from '@/lib/schemas/index';
 import { validateSession, validateRequestBody, handleError, successResponse, UserRole } from '@/lib/utils/api-helpers';
-import bcrypt from 'bcryptjs';
 import { getCorrectionDiff } from '@/lib/record-corrections';
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse> {
@@ -116,13 +115,13 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         const bodyValidation = await validateRequestBody(request, studentUpdateSchema);
         if (bodyValidation.error) return bodyValidation.error;
 
-        const { firstname, surname, othername, birthday, gender, religion, house, bloodgroup, admissiondate, /* email, phone, */ address, state, lga, avarta, password, active, parentid, classid, section, correctionReason } = bodyValidation.data!;
+        const { firstname, surname, othername, birthday, gender, religion, house, bloodgroup, admissiondate, /* email, phone, */ address, state, lga, avarta, active, parentid, classid, section, correctionReason } = bodyValidation.data!;
 
         // Enrollment, identity, account status, and password changes belong to authorized staff.
         // Students may update only their own profile fields, never official placement or account data.
         if (
             userRole === UserRole.STUDENT &&
-            [admissiondate, password, active, parentid, classid, section].some((value) => value !== undefined)
+            [admissiondate, active, parentid, classid, section].some((value) => value !== undefined)
         ) {
             return NextResponse.json({ error: 'Access denied' }, { status: 403 });
         }
@@ -195,7 +194,6 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         if (state) updateData.state = state;
         if (lga) updateData.lga = lga;
         if (avarta !== undefined) updateData.avarta = avarta;
-        if (password) updateData.password = await bcrypt.hash(password, 12);
         if (active !== undefined) updateData.active = active;
         if (parentid) updateData.parentid = parentid;
         if (classid) updateData.classid = classid;

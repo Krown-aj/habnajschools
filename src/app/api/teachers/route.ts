@@ -117,7 +117,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         const bodyValidation = await validateRequestBody(request, teacherSchema);
         if (bodyValidation.error) return bodyValidation.error;
 
-        const { title, firstname, surname, othername, birthday, bloodgroup, gender, qualification, state, lga, email, phone, address, avarta, password, active, section } = bodyValidation.data!;
+        const { title, firstname, surname, othername, birthday, bloodgroup, gender, qualification, state, lga, email, phone, address, avarta, active, section } = bodyValidation.data!;
 
         // Check if email or phone already exists
         const existingTeacher = await prisma.teacher.findFirst({
@@ -136,7 +136,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             );
         }
 
-        const hashedPassword = password ? await bcrypt.hash(password, 12) : null;
+        const hashedPassword = await bcrypt.hash('password', 12);
 
         const newTeacher = await prisma.teacher.create({
             data: {

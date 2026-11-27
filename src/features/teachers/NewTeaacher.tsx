@@ -98,7 +98,6 @@ const NewTeacher: React.FC = () => {
             bloodgroup: "",
             email: "",
             phone: "",
-            password: "",
             state: "",
             lga: "",
             address: "",
@@ -216,7 +215,6 @@ const NewTeacher: React.FC = () => {
         const payload: Partial<TeacherType & { password?: string }> = {
             ...data,
             birthday: normalizedBirthday,
-            password: data.password,
             avarta: uploaded?.path ?? null,
         };
 
@@ -262,18 +260,6 @@ const NewTeacher: React.FC = () => {
 
             <div className="space-y-4 p-4">
                 <form onSubmit={handleSubmit(onSubmit)} className="p-fluid space-y-4">
-                    <div className="p-field">
-                        <label htmlFor="password">Unique initial password (at least 12 characters)</label>
-                        <InputText
-                            id="password"
-                            type="password"
-                            autoComplete="new-password"
-                            {...register("password")}
-                            className={errors.password ? "p-invalid w-full" : "w-full"}
-                        />
-                        {errors.password && <small className="p-error">{errors.password.message}</small>}
-                        <small className="block mt-1">Share it privately with the teacher and ask them to change it after signing in.</small>
-                    </div>
                     <div className="p-field">
                         <Uploader
                             onUploadSuccess={(meta) => setUploaded(meta)}

@@ -3,7 +3,6 @@ import prisma from '@/lib/prisma';
 import { Prisma } from '@/generated/prisma';
 import { parentUpdateSchema } from '@/lib/schemas/index';
 import { validateSession, validateRequestBody, handleError, successResponse, checkResourceExists, UserRole } from '@/lib/utils/api-helpers';
-import bcrypt from 'bcryptjs';
 import { getCorrectionDiff } from '@/lib/record-corrections';
 
 
@@ -130,7 +129,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         const bodyValidation = await validateRequestBody(request, parentUpdateSchema);
         if (bodyValidation.error) return bodyValidation.error;
 
-        const { title, firstname, surname, othername, birthday, bloodgroup, gender, occupation, religion, state, lga, email, phone, address, password, active, avarta, correctionReason } = bodyValidation.data!;
+        const { title, firstname, surname, othername, birthday, bloodgroup, gender, occupation, religion, state, lga, email, phone, address, active, avarta, correctionReason } = bodyValidation.data!;
 
         // Check for phone conflicts
         if (phone) {
@@ -172,7 +171,6 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         if (email !== undefined) updateData.email = email || null;
         if (phone) updateData.phone = phone;
         if (address) updateData.address = address;
-        if (password) updateData.password = await bcrypt.hash(password, 12);
         if (active !== undefined && userRole !== UserRole.PARENT) updateData.active = active;
         if (avarta !== undefined) updateData.avarta = avarta;
 

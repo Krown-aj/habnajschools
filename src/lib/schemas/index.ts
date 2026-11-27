@@ -61,7 +61,6 @@ export const studentSchema = z.object({
     state: z.string().trim().max(100).optional(),
     lga: z.string().trim().max(100).optional(),
     avarta: z.string().trim().max(2048).optional(),
-    password: passwordSchema,
     parentid: idSchema,
     classid: idSchema,
     active: z.boolean().default(true),
@@ -82,7 +81,6 @@ const admissionGuardianSchema = z.object({
     gender: z.nativeEnum(UserSex),
     phone: guardianPhoneSchema,
     email: guardianEmailSchema,
-    password: passwordSchema,
 });
 
 const studentAdmissionFieldsSchema = studentSchema.omit({ parentid: true }).extend({
@@ -108,13 +106,21 @@ export const studentDuplicateCheckSchema = z.object({
 export type StudentDuplicateCheckSchema = z.infer<typeof studentDuplicateCheckSchema>;
 
 export const studentClassMovementSchema = z.object({
-    toClassId: idSchema,
+    toClassId: idSchema.optional(),
     session: z.string().trim().min(1).max(30),
     effectiveDate: z.string().datetime().or(z.date()),
-    status: z.nativeEnum(PromotionStatus).refine((status) => status === PromotionStatus.PROMOTED || status === PromotionStatus.REPEATED || status === PromotionStatus.TRANSFERRED, {
-        message: "Choose promoted, repeated, or transferred.",
+    status: z.nativeEnum(PromotionStatus).refine((status) => [
+        PromotionStatus.PROMOTED,
+        PromotionStatus.REPEATED,
+        PromotionStatus.TRANSFERRED,
+        PromotionStatus.WITHDRAWN,
+    ].some((allowed) => status === allowed), {
+        message: "Choose promoted, repeated, transferred, or withdrawn.",
     }),
     remark: z.string().trim().min(10).max(1000),
+}).refine((movement) => movement.status === PromotionStatus.WITHDRAWN || Boolean(movement.toClassId), {
+    message: "Choose a destination class for this class movement.",
+    path: ["toClassId"],
 });
 export type StudentClassMovementSchema = z.infer<typeof studentClassMovementSchema>;
 
@@ -160,7 +166,6 @@ export const teacherSchema = z.object({
     address: z.string().min(1),
     avarta: z.string().optional(),
     section: z.string().min(1, { message: "Section is required!" }),
-    password: passwordSchema,
     active: z.boolean().default(true)
 });
 export type TeacherSchema = z.infer<typeof teacherSchema>;
@@ -183,7 +188,6 @@ export const parentSchema = z.object({
     phone: guardianPhoneSchema,
     avarta: z.string().optional(),
     address: z.string().optional(),
-    password: passwordSchema,
     active: z.boolean().default(true)
 });
 export type ParentSchema = z.infer<typeof parentSchema>;
