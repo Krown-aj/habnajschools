@@ -126,7 +126,7 @@ const Parents: React.FC<ParentsProps> = ({
                 icon: <KeyRound className="w-4 h-4 mr-2" />,
                 action: async () => {
                     try {
-                        await resetUserPassword(currentParent.id, "parent");
+                        if (!await resetUserPassword(currentParent.id, "parent")) return;
                         show("success", "Password reset", "Parent password reset to the default password.");
                     } catch (error) {
                         show("error", "Reset failed", error instanceof Error ? error.message : "Could not reset password.");

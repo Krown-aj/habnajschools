@@ -186,7 +186,7 @@ const Teachers: React.FC<TeachersProps> = ({
                 icon: <KeyRound className="w-4 h-4 mr-2" />,
                 action: async () => {
                     try {
-                        await resetUserPassword(currentTeacher.id, "teacher");
+                        if (!await resetUserPassword(currentTeacher.id, "teacher")) return;
                         show("success", "Password reset", "Teacher password reset to the default password.");
                     } catch (error) {
                         show("error", "Reset failed", error instanceof Error ? error.message : "Could not reset password.");

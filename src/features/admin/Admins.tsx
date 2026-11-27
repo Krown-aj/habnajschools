@@ -149,7 +149,7 @@ const Admins: React.FC<AdminsProps> = ({
                 icon: <KeyRound className="w-4 h-4 mr-2" />,
                 action: async () => {
                     try {
-                        await resetUserPassword(currentAdmin.id, "admin");
+                        if (!await resetUserPassword(currentAdmin.id, "admin")) return;
                         show("success", "Password reset", "Admin password reset to the default password.");
                     } catch (error) {
                         show("error", "Reset failed", error instanceof Error ? error.message : "Could not reset password.");
