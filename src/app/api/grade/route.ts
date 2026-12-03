@@ -96,6 +96,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     if (subjectId) where.subjectId = subjectId;
     if (gradingId) where.gradingId = gradingId;
     if (studentId) where.studentId = studentId;
+    // Keep inactive, withdrawn, and graduated students out of the grading grid.
+    where.student = { active: true, enrollmentStatus: "ENROLLED" };
 
     if (userRole === UserRole.TEACHER) {
       const assignments = await prisma.lesson.findMany({
@@ -218,13 +220,32 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         return NextResponse.json({ error: "Access denied" }, { status: 403 });
       }
       const requestedStudentIds = [...new Set(students.map(({ studentId }) => studentId))];
-      const assignedStudents = await prisma.student.findMany({
-        where: { id: { in: requestedStudentIds }, classid: classId },
+      const eligibleStudents = await prisma.student.findMany({
+        where: {
+          id: { in: requestedStudentIds },
+          classid: classId,
+          active: true,
+          enrollmentStatus: "ENROLLED",
+        },
         select: { id: true },
       });
-      if (assignedStudents.length !== requestedStudentIds.length) {
-        return NextResponse.json({ error: "One or more students are outside the assigned class" }, { status: 403 });
+      if (eligibleStudents.length !== requestedStudentIds.length) {
+        return NextResponse.json({ error: "One or more students are outside the assigned class or are no longer active" }, { status: 403 });
       }
+    }
+
+    const requestedStudentIds = [...new Set(students.map(({ studentId }) => studentId))];
+    const eligibleStudents = await prisma.student.findMany({
+      where: {
+        id: { in: requestedStudentIds },
+        classid: classId,
+        active: true,
+        enrollmentStatus: "ENROLLED",
+      },
+      select: { id: true },
+    });
+    if (eligibleStudents.length !== requestedStudentIds.length) {
+      return NextResponse.json({ error: "One or more students are outside the selected class or are no longer active" }, { status: 400 });
     }
 
     // validate assessments & grading policy
