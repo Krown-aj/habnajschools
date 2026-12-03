@@ -30,11 +30,21 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         const whereClauses: Prisma.SubjectWhereInput[] = [];
 
         if (userRole === UserRole.TEACHER) {
+            const classTeacherSections = await prisma.class.findMany({
+                where: { formmasterid: session!.user.id },
+                select: { section: true },
+                distinct: ["section"],
+            });
+            const sections = classTeacherSections
+                .map(({ section }) => section)
+                .filter((section): section is string => Boolean(section));
+
             whereClauses.push({
                 OR: [
                     { teachers: { some: { id: session!.user.id } } },
                     { lessons: { some: { teacherid: session!.user.id } } },
                     { lessons: { some: { class: { formmasterid: session!.user.id } } } },
+                    ...(sections.length ? [{ section: { in: sections } }] : []),
                 ],
             });
         } else if (userRole === UserRole.PARENT) {
