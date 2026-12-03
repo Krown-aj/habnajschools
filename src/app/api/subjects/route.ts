@@ -34,6 +34,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
                 OR: [
                     { teachers: { some: { id: session!.user.id } } },
                     { lessons: { some: { teacherid: session!.user.id } } },
+                    { lessons: { some: { class: { formmasterid: session!.user.id } } } },
                 ],
             });
         } else if (userRole === UserRole.PARENT) {

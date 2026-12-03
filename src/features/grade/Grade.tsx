@@ -24,6 +24,8 @@ interface Student {
   firstname: string;
   othername: string | null;
   surname: string;
+  active: boolean;
+  enrollmentStatus: string;
   class: { id: string; name: string; category: string };
 }
 interface Class {
@@ -198,7 +200,9 @@ const Grade: React.FC = () => {
      --------------------------- */
   useEffect(() => {
     if (watchedClassId) {
-      const filtered = allStudents.filter((s) => s.class.id === watchedClassId).sort((a, b) => {
+      const filtered = allStudents.filter((s) =>
+        s.class.id === watchedClassId && s.active && s.enrollmentStatus === "ENROLLED"
+      ).sort((a, b) => {
         const firstnameA = a.firstname?.toLowerCase() || "";
         const firstnameB = b.firstname?.toLowerCase() || "";
         if (firstnameA < firstnameB) return -1;

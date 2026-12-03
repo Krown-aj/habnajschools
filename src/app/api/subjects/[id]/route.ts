@@ -23,9 +23,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         // Restrict access based on user role
         const where: Prisma.SubjectWhereInput = { id };
         if (userRole === UserRole.TEACHER) {
-            where.teachers = {
-                some: { id: session!.user.id }
-            };
+            where.OR = [
+                { teachers: { some: { id: session!.user.id } } },
+                { lessons: { some: { teacherid: session!.user.id } } },
+                { lessons: { some: { class: { formmasterid: session!.user.id } } } },
+            ];
         } else if (userRole === UserRole.PARENT) {
             where.lessons = {
                 some: {

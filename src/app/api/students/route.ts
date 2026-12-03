@@ -99,36 +99,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     /* -------------------- Teacher-specific logic -------------------- */
 
     if (userRole === UserRole.TEACHER) {
-      const teacher = await prisma.teacher.findUnique({
-        where: { id: session.user.id },
-        select: { section: true },
-      });
-
-      if (!teacher) {
-        return NextResponse.json(
-          { message: "Teacher not found" },
-          { status: 404 }
-        );
-      }
-
-      if (!teacher.section) {
-        return NextResponse.json(
-          { message: "Teacher has no assigned section" },
-          { status: 400 }
-        );
-      }
-
-      /**
-       * STRICT rule:
-       * - student.section must match teacher.section
-       * - teacher must be related to the class
-       */
-      whereClauses.push({
-        section: {
-          equals: teacher.section,
-          mode: "insensitive",
-        },
-      });
+      // A teacher can view students in classes they lead or teach a lesson in.
+      // Class membership, rather than the teacher's own section field, defines access.
       whereClauses.push({
         class: {
           OR: [
