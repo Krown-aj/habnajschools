@@ -15,6 +15,8 @@ interface Student {
     firstname: string;
     othername?: string | null;
     surname: string;
+    active: boolean;
+    enrollmentStatus: string;
     class: { id: string; name: string; category?: string };
 }
 interface Class {
@@ -203,7 +205,9 @@ const Traits: React.FC = () => {
             setLoading(false);
             return;
         }
-        const list = students.filter((s) => s.class?.id === selectedClassId);
+        const list = students.filter((s) =>
+            s.class?.id === selectedClassId && s.active && s.enrollmentStatus === "ENROLLED"
+        );
         setFilteredStudents(list);
         setSelectedStudentId("");
         setStudentTraitRows({});

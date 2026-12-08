@@ -56,10 +56,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
         const studentExists = await prisma.student.findUnique({
             where: { id: studentId },
-            select: { id: true, class: { select: { formmasterid: true } } },
+            select: { id: true, active: true, enrollmentStatus: true, class: { select: { formmasterid: true } } },
         });
         if (!studentExists) {
             return NextResponse.json({ error: "Student not found" }, { status: 404 });
+        }
+        if (!studentExists.active || studentExists.enrollmentStatus !== "ENROLLED") {
+            return NextResponse.json({ error: "Traits can only be accessed for currently enrolled students." }, { status: 409 });
         }
         if (userRole === UserRole.TEACHER && studentExists.class.formmasterid !== session!.user.id) {
             return NextResponse.json({ error: "Access denied" }, { status: 403 });
@@ -116,11 +119,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             prisma.grading.findUnique({ where: { id: gradingId }, select: { id: true, gradingPolicyId: true } }),
             prisma.student.findUnique({
                 where: { id: studentId },
-                select: { id: true, class: { select: { formmasterid: true } } },
+                select: { id: true, active: true, enrollmentStatus: true, class: { select: { formmasterid: true } } },
             }),
         ]);
         if (!gradingExists) return NextResponse.json({ error: "Grading not found" }, { status: 404 });
         if (!studentExists) return NextResponse.json({ error: "Student not found" }, { status: 404 });
+        if (!studentExists.active || studentExists.enrollmentStatus !== "ENROLLED") {
+            return NextResponse.json({ error: "Traits can only be saved for currently enrolled students." }, { status: 409 });
+        }
         if (userRole === UserRole.TEACHER && studentExists.class.formmasterid !== session!.user.id) {
             return NextResponse.json({ error: "Access denied" }, { status: 403 });
         }

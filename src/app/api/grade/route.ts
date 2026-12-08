@@ -100,16 +100,24 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     where.student = { active: true, enrollmentStatus: "ENROLLED" };
 
     if (userRole === UserRole.TEACHER) {
-      const assignments = await prisma.lesson.findMany({
-        where: { teacherid: session!.user.id },
-        select: { classid: true, subjectid: true },
-      });
-      if (assignments.length === 0) {
+      const [assignments, classTeacherClasses] = await Promise.all([
+        prisma.lesson.findMany({
+          where: { teacherid: session!.user.id },
+          select: { classid: true, subjectid: true },
+        }),
+        prisma.class.findMany({
+          where: { formmasterid: session!.user.id },
+          select: { id: true },
+        }),
+      ]);
+      if (assignments.length === 0 && classTeacherClasses.length === 0) {
         return successResponse({ data: { grades: [], studentAssessments: [], assessments: [] } });
       }
-      where.AND = [{
-        OR: assignments.map(({ classid, subjectid }) => ({ classId: classid, subjectId: subjectid })),
-      }];
+      const accessConditions: any[] = assignments.map(({ classid, subjectid }) => ({ classId: classid, subjectId: subjectid }));
+      if (classTeacherClasses.length > 0) {
+        accessConditions.push({ classId: { in: classTeacherClasses.map(({ id }) => id) } });
+      }
+      where.AND = [{ OR: accessConditions }];
     }
 
     // fetch grades and studentAssessments in parallel
@@ -212,11 +220,26 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     }
 
     if (userRole === UserRole.TEACHER) {
-      const assignedLesson = await prisma.lesson.findFirst({
-        where: { teacherid: session!.user.id, classid: classId, subjectid: subjectId },
-        select: { id: true },
-      });
-      if (!assignedLesson) {
+      const [assignedLesson, classTeacherClass] = await Promise.all([
+        prisma.lesson.findFirst({
+          where: { teacherid: session!.user.id, classid: classId, subjectid: subjectId },
+          select: { id: true },
+        }),
+        prisma.class.findFirst({
+          where: { id: classId, formmasterid: session!.user.id },
+          select: { id: true, section: true },
+        }),
+      ]);
+      const subjectInClassTeacherSection = classTeacherClass
+        ? await prisma.subject.findFirst({
+            where: {
+              id: subjectId,
+              section: { equals: classTeacherClass.section ?? "", mode: "insensitive" },
+            },
+            select: { id: true },
+          })
+        : null;
+      if (!assignedLesson && !subjectInClassTeacherSection) {
         return NextResponse.json({ error: "Access denied" }, { status: 403 });
       }
       const requestedStudentIds = [...new Set(students.map(({ studentId }) => studentId))];
