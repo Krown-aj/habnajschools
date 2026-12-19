@@ -32,6 +32,7 @@ import { saveAs } from "file-saver";
 import Spinner from "@/components/Spinner/Spinner";
 import { getTeacherRemark, toOrdinal, parseOrdinal, normalizeTermName } from "@/lib/utils";
 import { CONTACT } from "@/constants";
+import { getReportImageBase64 } from "@/lib/report-image";
 
 import { useGetTerms } from "@/hooks/useTerms";
 
@@ -65,6 +66,7 @@ type ReportCardRow = {
 };
 
 const PROFILE_PLACEHOLDER = "/assets/logo.png";
+const imageFormat = (data: string) => /^data:image\/jpe?g/i.test(data) ? "JPEG" : "PNG";
 
 /* -------------------------------------------------------------------------- */
 /* COMPONENT                                                                  */
@@ -323,22 +325,10 @@ const Results: React.FC = () => {
     }, [router, role, selectedTerm, selectedClass, selectedSession]);
 
     //Utility: convert image URL to based64
-    const getBase64ImageFromUrl = useCallback(async (url?: string | null, place_holder?: string | null) => {
-        const safeUrl = url && String(url).trim() ? url : place_holder;
-        try {
-            if (!safeUrl) return null;
-            const res = await fetch(safeUrl);
-            const blob = await res.blob();
-            return await new Promise<string>((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onloadend = () => resolve(String(reader.result));
-                reader.onerror = reject;
-                reader.readAsDataURL(blob);
-            });
-        } catch {
-            return null;
-        }
-    }, []);
+    const getBase64ImageFromUrl = useCallback(
+        (url?: string | null, place_holder?: string | null) => getReportImageBase64(url, place_holder || PROFILE_PLACEHOLDER),
+        []
+    );
 
     // normalize assessment label
     const normalizeAssessmentName = useCallback((raw: any) => (String(raw ?? "").trim().toUpperCase()), []);
@@ -449,8 +439,8 @@ const Results: React.FC = () => {
             const logoUrl = "/assets/logo.png";
             const [logoB64, avatarB64] = await Promise.all([getBase64ImageFromUrl(logoUrl, PROFILE_PLACEHOLDER), getBase64ImageFromUrl(avatarUrl, PROFILE_PLACEHOLDER)]);
 
-            if (logoB64) try { doc.addImage(logoB64, "PNG", margin, 8, logoSize, logoSize); } catch { }
-            if (avatarB64) try { doc.addImage(avatarB64, "PNG", pageWidth - margin - logoSize, 8, logoSize, logoSize); } catch { }
+            if (logoB64) try { doc.addImage(logoB64, imageFormat(logoB64), margin, 8, logoSize, logoSize); } catch { }
+            if (avatarB64) try { doc.addImage(avatarB64, imageFormat(avatarB64), pageWidth - margin - logoSize, 8, logoSize, logoSize); } catch { }
 
             // School name and addresses
             doc.setFontSize(18);
@@ -677,7 +667,7 @@ const Results: React.FC = () => {
                 }
             }
             const subjectStatsMap = subjectStats;
-            const studentCount = rows.length;
+            const studentCount = Number(rows[0]?._raw?.class?.studentCount) || rows.length;
 
             const doc = new jsPDF();
             for (let i = 0; i < rows.length; i++) {
@@ -713,7 +703,7 @@ const Results: React.FC = () => {
             }
         }
         const subjectStatsMap = subjectStats;
-        const studentCount = rows.length;
+        const studentCount = Number(rows[0]?._raw?.class?.studentCount) || rows.length;
         for (let i = 0; i < rows.length; i++) {
             const doc = new jsPDF();
             // eslint-disable-next-line no-await-in-loop
@@ -774,7 +764,7 @@ const Results: React.FC = () => {
                 }
             }
             const subjectStatsMap = subjectStats;
-            const studentCount = results.length;
+            const studentCount = Number(row._raw?.class?.studentCount) || results.length;
 
             const doc = new jsPDF();
             await buildStudentPdf(doc, row, 0, 1, sharedCols, subjectStatsMap, studentCount);

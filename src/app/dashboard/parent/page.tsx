@@ -2,8 +2,8 @@
 
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useMemo, useCallback, useRef, useState } from "react";
-import { TrendingUp } from "lucide-react";
+import { useMemo, useCallback } from "react";
+import { Users, UserCheck, UserX } from "lucide-react";
 
 import CountChartContainer from "@/components/Charts/CountChartContainer";
 import EventCalendarContainer from "@/components/Calendar/EventCalendarContainer";
@@ -23,8 +23,6 @@ interface StudentPreview extends StudentType {
 const Parent: React.FC = () => {
     const { data: session, status } = useSession();
     const router = useRouter();
-
-    const toastRef = useRef<HTMLDivElement>(null);
 
     // Parent ID from session
     const parentId = session?.user?.id;
@@ -55,6 +53,13 @@ const Parent: React.FC = () => {
         ).map(([gender, count]) => ({ gender, _count: { _all: count } }));
     }, [students]);
 
+    const enrolledChildren = useMemo(
+        () => students.filter((student) => student.active && student.enrollmentStatus === "ENROLLED").length,
+        [students]
+    );
+
+    const studentsLeft = students.length - enrolledChildren;
+
     // Renderers
     const nameBody = useCallback(
         (row: StudentPreview) =>
@@ -82,6 +87,15 @@ const Parent: React.FC = () => {
         );
     }, []);
 
+    const statusBody = useCallback((row: StudentPreview) => {
+        const enrolled = row.active && row.enrollmentStatus === "ENROLLED";
+        return (
+            <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${enrolled ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-700"}`}>
+                {enrolled ? "Currently enrolled" : row.enrollmentStatus === "WITHDRAWN" ? "Withdrawn" : row.enrollmentStatus === "GRADUATED" ? "Graduated" : "Inactive"}
+            </span>
+        );
+    }, []);
+
     // Redirect logic
     if (status === "loading" || isLoading) {
         return (
@@ -104,60 +118,71 @@ const Parent: React.FC = () => {
         return null;
     }
 
-    const parentName = `${(session.user as any)?.firstname ?? ""}  ${(session.user as any)?.surname ?? ""}`.trim() || `${session.user?.name}`;
-
-    const childrenCountText =
-        students.length === 1
-            ? `You have 1 child in this school.`
-            : `You have ${students.length} children in this school.`;
+    const parentName = `${(session.user as any)?.firstname ?? ""} ${(session.user as any)?.surname ?? ""}`.trim() || session.user?.name || "Parent";
+    const summaryCards = [
+        { label: "Children linked", value: students.length, detail: "All child records", icon: Users, color: "text-blue-700", tint: "bg-blue-50" },
+        { label: "Currently enrolled", value: enrolledChildren, detail: "Active at school", icon: UserCheck, color: "text-green-700", tint: "bg-green-50" },
+        { label: "Students left", value: studentsLeft, detail: "Withdrawn or graduated", icon: UserX, color: "text-amber-700", tint: "bg-amber-50" },
+    ];
 
     return (
-        <section className="p-4 lg:p-6 min-h-screen bg-gray-50">
-            <div className="max-w-7xl mx-auto">
-                {/* Welcome Header */}
-                <div className="mb-8">
-                    <div className="flex items-center gap-3 mb-4">
-                        <div className="w-12 h-12 bg-gradient-to-r from-blue-500 to-blue-600 rounded-xl flex items-center justify-center">
-                            <TrendingUp className="text-white" size={24} />
+        <section className="min-h-screen bg-gray-50 p-4 lg:p-6">
+            <div className="mx-auto max-w-7xl space-y-6">
+                <header className="rounded-2xl bg-white p-5 shadow-sm sm:p-6">
+                    <div className="flex items-center gap-4">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-white">
+                            <Users size={24} />
                         </div>
                         <div>
-                            <h1 className="text-2xl lg:text-3xl font-bold text-gray-800">Welcome {parentName || "Parent"}!</h1>
-                            <p className="text-gray-600">Overview of your children</p>
+                            <h1 className="text-2xl font-bold text-gray-900 sm:text-3xl">Welcome, {parentName}</h1>
+                            <p className="mt-1 text-sm text-gray-600">A clear overview of your children and school updates.</p>
                         </div>
                     </div>
+                </header>
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    {summaryCards.map(({ label, value, detail, icon: Icon, color, tint }) => (
+                        <article key={label} className="flex items-center gap-4 rounded-2xl bg-white p-5 shadow-sm">
+                            <div className={`flex h-12 w-12 items-center justify-center rounded-xl ${tint} ${color}`}><Icon size={23} /></div>
+                            <div>
+                                <p className="text-sm font-medium text-gray-500">{label}</p>
+                                <p className="text-2xl font-bold text-gray-900">{value}</p>
+                                <p className="text-xs text-gray-500">{detail}</p>
+                            </div>
+                        </article>
+                    ))}
                 </div>
 
-                <div className="flex gap-6 flex-col xl:flex-row">
-                    {/* LEFT COLUMN */}
-                    <div className="w-full sm:w-2/3 flex flex-col gap-8">
-                        <div>
-                            <CountChartContainer data={studentsByGender} />
-                        </div>
+                {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">Could not load your children. Please refresh the page and try again.</div>}
 
-                        <div className="bg-white p-4 rounded-2xl shadow-sm">
+                <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-3">
+                    <div className="space-y-6 xl:col-span-2">
+                        <section className="rounded-2xl bg-white p-4 shadow-sm sm:p-5">
                             <div className="mb-4">
-                                <p className="text-sm text-gray-500">{childrenCountText}</p>
+                                <h2 className="text-lg font-semibold text-gray-900">Your children</h2>
+                                <p className="text-sm text-gray-500">Student records linked to your account.</p>
                             </div>
-                            <DataTable
-                                value={students}
-                                paginator
-                                rows={5}
-                                responsiveLayout="scroll"
-                                emptyMessage="No students to show"
-                            >
+                            <DataTable value={students} paginator rows={5} responsiveLayout="scroll" emptyMessage="No student records are linked to your account.">
                                 <Column body={avatarBody} header="" style={{ width: 72 }} />
                                 <Column field="admissionnumber" header="Admission" sortable />
                                 <Column header="Name" body={nameBody} sortable />
                                 <Column field="className" header="Class" sortable />
+                                <Column header="Status" body={statusBody} />
                             </DataTable>
-                        </div>
+                        </section>
+                        <section className="overflow-hidden rounded-2xl bg-white p-4 shadow-sm sm:p-5">
+                            <CountChartContainer data={studentsByGender} />
+                        </section>
                     </div>
 
-                    {/* RIGHT COLUMN */}
-                    <div className="w-full sm:w-1/3 flex flex-col gap-8">
-                        <EventCalendarContainer searchParams={{ parentid: parentId ?? "" }} />
-                        <Announcements />
-                    </div>
+                    <aside className="space-y-6">
+                        <section className="overflow-hidden rounded-2xl bg-white p-4 shadow-sm sm:p-5">
+                            <EventCalendarContainer searchParams={{ parentid: parentId ?? "" }} />
+                        </section>
+                        <section className="overflow-hidden rounded-2xl bg-white p-4 shadow-sm sm:p-5">
+                            <Announcements />
+                        </section>
+                    </aside>
                 </div>
             </div>
         </section>

@@ -18,8 +18,10 @@ import autoTable from "jspdf-autotable";
 import Spinner from "@/components/Spinner/Spinner";
 import { toOrdinal, getTeacherRemark, normalizeTermName } from "@/lib/utils";
 import { CONTACT } from "@/constants";
+import { getReportImageBase64 } from "@/lib/report-image";
 
 const PROFILE_PLACEHOLDER = "/assets/logo.png";
+const imageFormat = (data: string) => /^data:image\/jpe?g/i.test(data) ? "JPEG" : "PNG";
 
 const Result: React.FC = () => {
     const toast = useRef<Toast | null>(null);
@@ -191,22 +193,10 @@ const Result: React.FC = () => {
     }, []);
 
     // Convert image URL to Base64
-    const getBase64ImageFromUrl = useCallback(async (url?: string | null, placeholder?: string | null) => {
-        const safeUrl = url?.trim() ? url : placeholder;
-        if (!safeUrl) return null;
-        try {
-            const res = await fetch(safeUrl);
-            const blob = await res.blob();
-            return await new Promise<string>((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onloadend = () => resolve(String(reader.result));
-                reader.onerror = reject;
-                reader.readAsDataURL(blob);
-            });
-        } catch {
-            return null;
-        }
-    }, []);
+    const getBase64ImageFromUrl = useCallback(
+        (url?: string | null, placeholder?: string | null) => getReportImageBase64(url, placeholder || PROFILE_PLACEHOLDER),
+        []
+    );
 
     // Build downloadable pdf file
     const downloadPdf = useCallback(async () => {
@@ -229,8 +219,8 @@ const Result: React.FC = () => {
                 getBase64ImageFromUrl(avatarUrl, PROFILE_PLACEHOLDER),
             ]);
 
-            if (logoB64) doc.addImage(logoB64, "PNG", margin, 8, logoSize, logoSize);
-            if (avatarB64) doc.addImage(avatarB64, "PNG", pageWidth - margin - logoSize, 8, logoSize, logoSize);
+            if (logoB64) doc.addImage(logoB64, imageFormat(logoB64), margin, 8, logoSize, logoSize);
+            if (avatarB64) doc.addImage(avatarB64, imageFormat(avatarB64), pageWidth - margin - logoSize, 8, logoSize, logoSize);
 
             doc.setFontSize(18);
             doc.setFont("helvetica", "bold");

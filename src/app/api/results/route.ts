@@ -194,6 +194,14 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         const gradingIds = Array.from(new Set(reportCards.map((r) => r.grading.id)));
         const classIds = Array.from(new Set(reportCards.map((r) => r.class.id)));
         const studentIds = Array.from(new Set(reportCards.map((r) => r.student.id)));
+        const classReportCardCounts = await prisma.reportCard.groupBy({
+            by: ["classId", "gradingId"],
+            where: { classId: { in: classIds }, gradingId: { in: gradingIds } },
+            _count: { _all: true },
+        });
+        const reportCardCountByClassAndGrading = new Map(
+            classReportCardCounts.map((item) => [`${item.classId}:${item.gradingId}`, item._count._all])
+        );
 
         const currentGrading = gradingId
             ? await prisma.grading.findUnique({
@@ -349,9 +357,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
         // Now assemble payload grouped by class
         // For each class found in reportCards produce one object { session, term, class, gradings: [...] }
-        const classesMap = new Map<string, { id: string; name: string }>();
+        const classesMap = new Map<string, { id: string; name: string; section: string | null }>();
         reportCards.forEach((rc) => {
-            classesMap.set(rc.class.id, { id: rc.class.id, name: rc.class.name });
+            classesMap.set(rc.class.id, { id: rc.class.id, name: rc.class.name, section: rc.class.section });
         });
 
         const payload: Array<any> = [];
@@ -394,7 +402,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
                         subjectPosition: sg.subjectPosition ?? null,
                         assessments: assessmentsForThisSubject,
                     };
-                });
+                }).sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""), undefined, { sensitivity: "base" }));
 
                 // traits for this student & grading
                 const traitsForStudent = studentTraits
@@ -424,7 +432,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
                     traits: traitsForStudent,
                     totalScore: rc.totalScore ?? 0,
                     averageScore: effectiveAverageScore,
-                    classPosition: null as string | null,
+                    classPosition: rc.classPosition ?? null,
                     formmasterRemark: computedFormmasterRemark,
                     remark: computedRemark,
                 };
@@ -441,31 +449,19 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
                 });
             }
 
-            // For each grading group create top-level object for this class
+            // Keep persisted cohort positions: parent/student requests only return their own
+            // report cards, so ranking their filtered result list would incorrectly make
+            // every child first in a one-student class.
             for (const [gId, group] of gradingGroups.entries()) {
-                const sorted = [...group.gradings].sort((a: any, b: any) => b.grades.averageScore - a.grades.averageScore);
-                const positions: Record<string, number> = {};
-                let pos = 0;
-                let lastScore: number | null = null;
-
-                for (let i = 0; i < sorted.length; i++) {
-                    const score = Number(sorted[i].grades?.averageScore ?? 0);
-                    if (lastScore === null || score !== lastScore) {
-                        pos = i + 1;
-                    }
-                    positions[sorted[i].studentId] = pos;
-                    lastScore = score;
-                }
-
-                for (const entry of group.gradings) {
-                    const position = positions[entry.studentId];
-                    entry.grades.classPosition = typeof position === "number" ? ordinal(position) : null;
-                }
-
                 payload.push({
                     session: group.session,
                     term: group.term,
-                    class: { id: clsMeta.id, name: clsMeta.name },
+                    class: {
+                        id: clsMeta.id,
+                        name: clsMeta.name,
+                        section: clsMeta.section,
+                        studentCount: reportCardCountByClassAndGrading.get(`${clsId}:${gId}`) ?? 0,
+                    },
                     gradings: group.gradings,
                 });
             }
@@ -511,11 +507,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         let classesToProcess: string[] = [];
         if (classId) {
             // ensure class exists
-            const cls = await prisma.class.findUnique({ where: { id: classId }, select: { id: true } });
+            const cls = await prisma.class.findUnique({ where: { id: classId }, select: { id: true, section: true } });
             if (!cls) return NextResponse.json({ error: "Class not found" }, { status: 404 });
+            if (grading.section && cls.section?.toLocaleLowerCase() !== grading.section.toLocaleLowerCase() && !(grading.section.toLocaleLowerCase() === "primary" && cls.section?.toLocaleLowerCase() === "nursery")) {
+                return NextResponse.json({ error: "Selected class is outside this grading section" }, { status: 400 });
+            }
             classesToProcess = [classId];
         } else {
-            const allClasses = await prisma.class.findMany({ select: { id: true } });
+            const allowedSections = grading.section?.toLocaleLowerCase() === "primary"
+                ? ["primary", "nursery"]
+                : grading.section ? [grading.section] : null;
+            const allClasses = await prisma.class.findMany({
+                where: allowedSections ? { OR: allowedSections.map((section) => ({ section: { equals: section, mode: "insensitive" as const } })) } : {},
+                select: { id: true },
+            });
             classesToProcess = allClasses.map((c) => c.id);
             if (classesToProcess.length === 0) {
                 return NextResponse.json({ error: "No classes found to generate report cards for" }, { status: 404 });
@@ -524,7 +529,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
         // fetch all students in the classes being processed
         const studentsInClasses = await prisma.student.findMany({
-            where: { classid: { in: classesToProcess } },
+            where: { classid: { in: classesToProcess }, active: true, enrollmentStatus: "ENROLLED" },
             select: { id: true, admissionnumber: true, firstname: true, othername: true, surname: true, classid: true },
         });
 
@@ -737,7 +742,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
                 const created = await tx.reportCard.findMany({
                     where: { gradingId, classId: { in: classesToProcess } },
                     include: {
-                        student: { select: { id: true, admissionnumber: true, firstname: true, othername: true, surname: true } },
+                        student: { select: { id: true, admissionnumber: true, firstname: true, othername: true, surname: true, avarta: true } },
                         grading: { select: { id: true, title: true, session: true, term: true } },
                         class: { select: { id: true, name: true } },
                     },
