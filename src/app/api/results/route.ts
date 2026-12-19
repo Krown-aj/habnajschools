@@ -167,7 +167,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         }
 
         // Fetch report cards
-        const reportCards = await prisma.reportCard.findMany({
+        let reportCards = await prisma.reportCard.findMany({
             where,
             include: {
                 student: {
@@ -178,6 +178,8 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
                         othername: true,
                         surname: true,
                         avarta: true,
+                        active: true,
+                        enrollmentStatus: true,
                     },
                 },
                 class: { select: { id: true, name: true, section: true, } },
@@ -193,15 +195,28 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
         // Collect ids to batch fetch related data
         const gradingIds = Array.from(new Set(reportCards.map((r) => r.grading.id)));
         const classIds = Array.from(new Set(reportCards.map((r) => r.class.id)));
-        const studentIds = Array.from(new Set(reportCards.map((r) => r.student.id)));
-        const classReportCardCounts = await prisma.reportCard.groupBy({
-            by: ["classId", "gradingId"],
-            where: { classId: { in: classIds }, gradingId: { in: gradingIds } },
-            _count: { _all: true },
+        const eligibleGradeRows = await prisma.studentGrade.findMany({
+            where: {
+                gradingId: { in: gradingIds },
+                classId: { in: classIds },
+                student: { active: true, enrollmentStatus: "ENROLLED" },
+            },
+            select: { studentId: true, classId: true, gradingId: true },
         });
-        const reportCardCountByClassAndGrading = new Map(
-            classReportCardCounts.map((item) => [`${item.classId}:${item.gradingId}`, item._count._all])
+        const eligibleGradePairs = new Set(eligibleGradeRows.map((row) => `${row.studentId}:${row.classId}:${row.gradingId}`));
+        const studentsByClassAndGrading = new Map<string, Set<string>>();
+        for (const row of eligibleGradeRows) {
+            const key = `${row.classId}:${row.gradingId}`;
+            const ids = studentsByClassAndGrading.get(key) ?? new Set<string>();
+            ids.add(row.studentId);
+            studentsByClassAndGrading.set(key, ids);
+        }
+        reportCards = reportCards.filter((card) =>
+            card.student.active && card.student.enrollmentStatus === "ENROLLED" &&
+            eligibleGradePairs.has(`${card.student.id}:${card.class.id}:${card.grading.id}`)
         );
+        if (reportCards.length === 0) return successResponse([]);
+        const studentIds = Array.from(new Set(reportCards.map((r) => r.student.id)));
 
         const currentGrading = gradingId
             ? await prisma.grading.findUnique({
@@ -460,7 +475,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
                         id: clsMeta.id,
                         name: clsMeta.name,
                         section: clsMeta.section,
-                        studentCount: reportCardCountByClassAndGrading.get(`${clsId}:${gId}`) ?? 0,
+                        studentCount: studentsByClassAndGrading.get(`${clsId}:${gId}`)?.size ?? 0,
                     },
                     gradings: group.gradings,
                 });
@@ -527,15 +542,23 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             }
         }
 
-        // fetch all students in the classes being processed
+        // Only issue report cards for active, enrolled students with at least one
+        // saved subject grade for this grading in their current class.
+        const grades = await prisma.studentGrade.findMany({
+            where: { gradingId, classId: { in: classesToProcess } },
+            select: { studentId: true, score: true, subjectId: true, classId: true },
+        });
+        const gradedPairs = new Set(grades.map((grade) => `${grade.studentId}:${grade.classId}`));
         const studentsInClasses = await prisma.student.findMany({
-            where: { classid: { in: classesToProcess }, active: true, enrollmentStatus: "ENROLLED" },
+            where: {
+                classid: { in: classesToProcess },
+                active: true,
+                enrollmentStatus: "ENROLLED",
+                id: { in: [...new Set(grades.map((grade) => grade.studentId))] },
+            },
             select: { id: true, admissionnumber: true, firstname: true, othername: true, surname: true, classid: true },
         });
-
-        if (!studentsInClasses.length) {
-            return NextResponse.json({ error: "No students found in the selected class(es)" }, { status: 404 });
-        }
+        const studentsWithGrades = studentsInClasses.filter((student) => gradedPairs.has(`${student.id}:${student.classid}`));
 
         const classesMeta = await prisma.class.findMany({
             where: { id: { in: classesToProcess } },
@@ -545,7 +568,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
         const previousTermAveragesByStudent = new Map<string, PreviousTermAverages>();
         if (isThirdTerm) {
-            const studentIds = studentsInClasses.map((student) => student.id);
+            const studentIds = studentsWithGrades.map((student) => student.id);
             const priorTermReportCards = await prisma.reportCard.findMany({
                 where: {
                     studentId: { in: studentIds },
@@ -630,19 +653,14 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
             }
         }
 
-        // fetch all grades for this gradingId (for any class)
-        const grades = await prisma.studentGrade.findMany({
-            where: { gradingId },
-            select: { studentId: true, score: true, subjectId: true, classId: true },
-        });
-
-        // compute totals & counts per student
+        // Compute totals per student and class for this grading.
         const totals = new Map<string, { total: number; count: number }>();
         for (const g of grades) {
-            const s = totals.get(g.studentId) ?? { total: 0, count: 0 };
+            const key = `${g.studentId}:${g.classId}`;
+            const s = totals.get(key) ?? { total: 0, count: 0 };
             s.total += Number(g.score ?? 0);
             s.count += 1;
-            totals.set(g.studentId, s);
+            totals.set(key, s);
         }
 
         // Build create payloads per class
@@ -658,11 +676,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         }> = [];
 
         for (const clsId of classesToProcess) {
-            const studentsOfClass = studentsInClasses.filter((s) => s.classid === clsId);
+            const studentsOfClass = studentsWithGrades.filter((s) => s.classid === clsId);
             if (!studentsOfClass.length) continue;
 
             const cardsForClass = studentsOfClass.map((stu) => {
-                const stat = totals.get(stu.id);
+                const stat = totals.get(`${stu.id}:${clsId}`);
                 const totalScore = stat ? stat.total : 0;
                 const currentAverageScore = stat && stat.count > 0 ? stat.total / stat.count : 0;
                 const section = classSectionById.get(clsId) ?? "";
